@@ -4,6 +4,13 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-01] — Re-scrub the action-item-triage backup
+
+### Changed
+- `scheduled-tasks/action-item-triage/SKILL.md` matches the runtime master of 2026-10-21 again:
+  every memory call uses the `open-brain-triage` server, with a fallback to the default server and
+  a Lane-2 row when those tools are missing. Found stale by the Monthly Maintenance Review.
+
 ## [2026-10-26] — Memory-first gate v1.1: scheduled runs are never held
 
 ### Fixed

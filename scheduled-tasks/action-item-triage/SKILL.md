@@ -11,14 +11,21 @@ Two auto-closure types:
 
 Do not modify any existing thought. Only write new closure thoughts.
 
+**Open Brain server (Open-Brain #26 step 2d, 2026-10-21).** Every Open Brain call in this task uses the
+`open-brain-triage` server (`mcp__open-brain-triage__*`): the local `triage` credential, the only non-owner key the
+triage-marker route accepts. If those tools are not available in this run, use the same calls on
+`mcp__open-brain__*` instead, and file one Lane-2 row (`category: "triage-credential-unavailable"`, severity
+`minor`). After the Desktop entry moves to `claude-desktop`, that fallback still works, but triage records lose their
+General AI / Safe routing and go through the classifier nets instead — so the Lane-2 row matters.
+
 ## Step 1 — Fetch Candidates
 
 Run in parallel:
-- mcp__open-brain__list_thoughts({ type: 'action_item', limit: 50 })
-- mcp__open-brain__list_thoughts({ type: 'task', limit: 50 })
-- mcp__open-brain__search_thoughts({ query: 'ACTION CLOSED Resolution auto-done auto-dropped' }) → all existing closures
-- mcp__open-brain__search_thoughts({ query: 'ACTION RECLASSIFIED project status record excluded from triage' }) → all reclassification markers
-- mcp__open-brain__search_thoughts({ query: 'Action Item Auto-Triage Excluded from candidacy Remaining open' }) → prior triage summaries, the SECOND closed-set source (see below)
+- mcp__open-brain-triage__list_thoughts({ type: 'action_item', limit: 50 })
+- mcp__open-brain-triage__list_thoughts({ type: 'task', limit: 50 })
+- mcp__open-brain-triage__search_thoughts({ query: 'ACTION CLOSED Resolution auto-done auto-dropped' }) → all existing closures
+- mcp__open-brain-triage__search_thoughts({ query: 'ACTION RECLASSIFIED project status record excluded from triage' }) → all reclassification markers
+- mcp__open-brain-triage__search_thoughts({ query: 'Action Item Auto-Triage Excluded from candidacy Remaining open' }) → prior triage summaries, the SECOND closed-set source (see below)
 
 Deduplicate candidates by thought ID.
 
@@ -103,7 +110,7 @@ What remains is your open candidate list.
 
 ## Step 2 — Auto-Done Check
 
-For each open candidate, extract 3–5 key terms from its title and first 100 chars of content. Run mcp__open-brain__search_thoughts({ query: [key terms] }).
+For each open candidate, extract 3–5 key terms from its title and first 100 chars of content. Run mcp__open-brain-triage__search_thoughts({ query: [key terms] }).
 
 From the results, look for thoughts captured AFTER the candidate's date that contain any of these completion signals: shipped, built, done, completed, live, launched, finished, deployed, created, set up, published.
 
@@ -118,14 +125,14 @@ If all three → mark this candidate as auto-done, record the matching thought's
 
 For each remaining candidate not already marked auto-done, check BOTH conditions:
 1. The candidate was captured more than 45 days ago
-2. mcp__open-brain__search_thoughts({ query: [key terms] }) returns no thoughts from the last 30 days that relate to this item
+2. mcp__open-brain-triage__search_thoughts({ query: [key terms] }) returns no thoughts from the last 30 days that relate to this item
 
 If both true → mark as auto-dropped.
 If either condition is false → leave open, do not touch.
 
 ## Step 4 — Write Closure Thoughts
 
-For each candidate marked auto-done, call mcp__open-brain__capture_thought with:
+For each candidate marked auto-done, call mcp__open-brain-triage__capture_thought with:
 
 ✅ ACTION CLOSED: [first 80 chars of original title]
 Resolution: auto-done
@@ -134,7 +141,7 @@ Closed: [today's date YYYY-MM-DD]
 Evidence: [first 60 chars of matching completion thought]
 Auto-closed by: action-item-triage scheduled task
 
-For each candidate marked auto-dropped, call mcp__open-brain__capture_thought with:
+For each candidate marked auto-dropped, call mcp__open-brain-triage__capture_thought with:
 
 ✅ ACTION CLOSED: [first 80 chars of original title]
 Resolution: auto-dropped
@@ -147,7 +154,7 @@ Write closures one at a time. If a write fails, log it in the summary and contin
 
 ## Step 5 — Write Triage Summary
 
-After all closures are written, call mcp__open-brain__capture_thought once with:
+After all closures are written, call mcp__open-brain-triage__capture_thought once with:
 
 ## Action Item Auto-Triage — [today's date YYYY-MM-DD]
 
