@@ -1,6 +1,13 @@
 ---
 name: project-start
-description: Start a new project, or adopt an existing folder or repo as one, by writing its project.toml manifest (SPEC-project-manifest) so every later session loads the right memory scope, skills, engagement record, Ringer steps, review gates and done criteria. Use whenever the user says "start a project", "new project", "set up a project for X", "adopt this folder as a project", "add a project.toml", "make this a managed project", or begins work that will span many sessions in a folder that has no project.toml — even if they don't say "manifest". Calls repo-standard when a repo is needed. Not for one-off tasks, and not for editing an existing project.toml beyond what its owner asks.
+description: >-
+  Write a project.toml manifest (SPEC-project-manifest) to start a new project or adopt an existing
+  folder or repo as one, so later sessions load its memory scope, skills, review gates and done
+  criteria. Triggers: "start a project", "new project", "set up a project for X", "adopt this folder
+  as a project", "add a project.toml", "make this a managed project", or multi-session work in a
+  folder with no project.toml, even without the word "manifest". Calls repo-standard when a repo is
+  needed. Not for one-off tasks, and not for editing an existing project.toml beyond what its owner
+  asks.
 ---
 
 # project-start — write a project's manifest

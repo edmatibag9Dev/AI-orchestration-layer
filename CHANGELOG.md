@@ -11,6 +11,12 @@ Gitignored data/output files are never committed.
   every memory call uses the `open-brain-triage` server, with a fallback to the default server and
   a Lane-2 row when those tools are missing. Found stale by the Monthly Maintenance Review.
 
+## [2026-12-01] — Shorter project-start description
+
+### Changed
+- `skills/project-start/SKILL.md` description cut from ~170 to ~146 tokens (it loads in every
+  session). All six trigger phrases and both "not for" boundaries are kept. The skill body is unchanged.
+
 ## [2026-10-26] — Memory-first gate v1.1: scheduled runs are never held
 
 ### Fixed
