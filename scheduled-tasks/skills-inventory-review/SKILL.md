@@ -15,7 +15,7 @@ Paths used throughout:
 - BRANCH = maint/<YYYY-MM>
 
 SCOPE GUARD (first, always):
-- Live roots only: ~/.claude/skills, ~/.claude/scheduled-tasks, ~/.claude/*.md, ~/.claude/settings.json, ~/Documents/Claude, ~/Claude, the owner's repo clones that `repo_sweep.py` finds, and the claude.ai upload cache at ~/Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/*/*/skills/.
+- Live roots only: ~/.claude/skills, ~/.claude/scheduled-tasks, ~/.claude/*.md, ~/.claude/settings.json, ~/Documents/Claude, ~/Claude, the owner's repo clones that `repo_sweep.py` finds, and the claude.ai upload cache, which has two locations: ~/Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/*/*/skills/ and ~/Library/Application Support/Claude/local-agent-mode-sessions/*/*/rpm/plugin_*/skills/ (owner uploads moved there by 2026-12-01; scan both). SKILL.md copies under local-agent-mode-sessions/*/*/local_*/outputs/ are files a past session wrote, not uploads — exclude them.
 - NEVER read, cite, or act on anything under iCloud backup (~/Library/Mobile Documents/com~apple~CloudDocs/), any path containing _gsdata_/, any _archive/ folder, ~/Documents/Claude/ringer-jobs/ (job artifacts), or STAGING when scanning for skills (its clones are copies). Discard search hits from these.
 - Never push, never force-push, never open pull requests, never edit a checked-out working tree, never edit ~/.claude/CLAUDE.md or any memory file. CLAUDE.md changes only when the owner says so (the owner's rule).
 

@@ -11,6 +11,14 @@ Gitignored data/output files are never committed.
   every memory call uses the `open-brain-triage` server, with a fallback to the default server and
   a Lane-2 row when those tools are missing. Found stale by the Monthly Maintenance Review.
 
+## [2026-12-01] — Maintenance review scans both upload locations
+
+### Changed
+- `scheduled-tasks/skills-inventory-review/SKILL.md` (backup of the Monthly Maintenance Review) and
+  its runtime master: the claude.ai upload cache now names a second location,
+  `local-agent-mode-sessions/*/*/rpm/plugin_*/skills/`, where 10 owner uploads were found on
+  2026-12-01. SKILL.md copies under `local_*/outputs/` are excluded as session output, not uploads.
+
 ## [2026-12-01] — Shorter project-start description
 
 ### Changed
