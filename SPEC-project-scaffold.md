@@ -170,6 +170,10 @@ Needs `python-docx`. Renders H1–H4, paragraphs, nested bullet and numbered lis
 bold, shaded header row, `**bold**`, `*italic*`, `` `code` ``, and `[text](url)` as a real hyperlink
 when the scheme is `https`, `http` or `mailto` (any other scheme renders as plain text). A table
 cell written `- point one<br>- point two` becomes one bullet paragraph per point inside the cell.
+A fenced code block (a line whose text starts with three backticks opens it, the next such line
+closes it, the same rule `check_output.py` uses) becomes one shaded IBM Plex Mono paragraph with
+its lines kept as written; nothing inside it is read as a heading, list, table or title. An
+unclosed block runs to the end of the file.
 Every Heading 2 except the first gets "page break before". Fonts: Fraunces for headings, Inter for
 body, IBM Plex Mono for code; headings in navy `#2B4C7E`; links in brand teal `#2C7A6B`. A font not
 installed falls back silently. Exit 1 if the input has no H1; 2 on a missing file.

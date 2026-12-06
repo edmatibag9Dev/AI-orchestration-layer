@@ -4,6 +4,17 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-05] — render_docx: fenced code blocks
+
+### Fixed
+- `render_docx.py` 1.1.0: fenced code blocks were read as Markdown, so a `# comment` became a
+  heading, `| a | b |` a table, and the lines ran together into one paragraph. A block now
+  renders as one shaded IBM Plex Mono paragraph with its lines kept as written. It uses the same
+  fence rule as `check_output.py`, so the page-break check still agrees. A `# ` line inside a
+  block no longer counts as the title.
+- `checks/test_render_docx.py`: 12 new cases (42 in all); the old converter fails 7 of them.
+- `SPEC-project-scaffold.md` §4.2 describes code blocks.
+
 ## [2026-12-05] — check_output: wrong-type values stop cleanly
 
 ### Fixed
