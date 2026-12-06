@@ -1,0 +1,35 @@
+{
+  "slug": "vendor-comparison",
+  "name": "Vendor comparison",
+  "created": "2026-12-05",
+  "kind": "folder",
+  "tier": "one-off",
+  "purpose": "Compares three vendors for one purchase decision.",
+  "design_line": "read the vendor documents, fill the comparison template, check it.",
+  "outputs": [
+    {
+      "slug": "comparison",
+      "name": "Vendor comparison",
+      "audience": "Purchasing lead",
+      "decision": "Which vendor to shortlist",
+      "customer_facing": false,
+      "format": "md",
+      "sections": [
+        "Summary",
+        "Comparison",
+        "Recommendation"
+      ],
+      "max_words_total": 800,
+      "section_max_words": {
+        "Summary": 80
+      },
+      "filename": "vendor-comparison.md"
+    }
+  ],
+  "connectors": [],
+  "done": [],
+  "privacy": [],
+  "scope_gate": "Pricing negotiations belong to the procurement project; do not draft them here.",
+  "sources_not_committed": "Vendor documents stay in inputs/ and are not shared.",
+  "output_root": "work/"
+}

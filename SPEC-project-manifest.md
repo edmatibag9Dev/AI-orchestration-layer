@@ -21,7 +21,9 @@ an escalation lane. Readers (§5) turn it into instructions at session start.
 - **Non-repo projects** (a working folder with no git): the same file in the folder root, with
   `kind = "folder"`, `repo = "none"` and a required `no_repo_reason`.
 - **Lookup:** walk up from the session's working directory to the first `project.toml`; stop at
-  `$HOME`. None found → no manifest, and the session runs exactly as it does today.
+  `$HOME`. None found → no manifest. The session runs as it did before, except for the hook's
+  new-folder branches (SPEC-project-scaffold §6): an offer to set up a folder created in the last
+  7 days, or a one-line note for an older project folder that is not to the project standard.
 - **One manifest per project.** Engagement records are per prospect, not per project; a manifest only
   says whether the project takes part in engagements and where the records live (§3, `[engagement]`).
 
@@ -144,7 +146,9 @@ allowed = ["logs/", "reports/"]
 A third SessionStart hook, after `coldboot-bootstrap.sh`. Same posture as that hook: **echo-only, no
 credentials, never touches a store, fail-open, exit 0 always.**
 
-1. Find the manifest (§1 lookup). None → print nothing, exit 0.
+1. Find the manifest (§1 lookup). None → in normal mode, run the new-folder branches of
+   SPEC-project-scaffold §6 (existence checks only, at most one offer block or one note line), then
+   exit 0; in `--json` mode print `{}` and nothing else.
 2. Parse with `python3` `tomllib`. On any parse or validation error print one line —
    `project.toml invalid: <reason>; proceeding without it` — and exit 0.
 3. Skip everything below if `status = "retired"`.
@@ -369,7 +373,8 @@ Regression test: `python3 checks/test_review_gate.py` (56 cases).
 4. **One home per trigger.** Ringer steps are declared in the project's `SKILL.md`. `[ringer] triggers`
    is an index the validator checks against those files, never a second trigger.
 5. **Fail-open.** A missing, malformed, or retired manifest never blocks or slows a session; it only
-   removes the extra instructions.
+   removes the extra instructions. With no manifest the hook may add the scaffold offer or note
+   (SPEC-project-scaffold §6); both are advice, never a block.
 6. **Authorization surfaces are owner-only.** `[memory]` and `[review]` change only with the owner's
    explicit OK.
 7. **Portable.** Plain TOML, standard-library parsing, no harness-specific fields. A Codex session must

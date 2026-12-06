@@ -1,0 +1,41 @@
+---
+name: {{skill.name}}
+description: >-
+  {{purpose}} Triggers: {{triggers_quoted}}.
+---
+
+# {{name}}
+
+## How to use this file
+
+This file routes; the rules live in one contract file per step under [`steps/`](steps/).
+
+1. **Find the current step.** Read `{{output_root}}<run>/STATE.md` first (its *Next step* line). A new
+   run starts at Step 1: copy `{{output_root}}_TEMPLATE/` to `{{output_root}}<run>/`, named
+   `<YYYY-MM-DD>-<short-name>`.
+2. **Read only that step's file**, then only the files its *Contract* box lists. A step's contract and
+   its reads should fit in about 8,000 tokens.
+3. **Check before you hand on.** Each contract box ends with its exit check. A step does not start
+   until the step before it passes its check.
+4. **End every session** by rewriting `STATE.md`: replace it, never append.
+
+## The steps
+
+| Step | File | Job | Exit check |
+|---|---|---|---|
+{{#steps}}
+| {{n}} | [{{file}}]({{file}}) | {{job}} | {{check}} |
+{{/steps}}
+
+## Outputs
+
+Each output is written from its template and checked before anyone sees it. The check command is in
+the output's `SPEC.md`:
+
+{{#outputs}}
+- **{{name}}:** `output-specs/{{slug}}/SPEC.md`
+{{/outputs}}
+
+On FAIL, revise the output (never the spec) up to 2 times, then show the owner the output with the
+remaining FAIL lines. Customer-facing outputs then get a plain-language subagent review and a final
+check with `--final`.

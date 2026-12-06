@@ -72,6 +72,7 @@ It exists because frontier-plan token caps are regularly hit on mechanical work,
 | `SPEC-self-healing-loop.md` | Sentinel/repair pattern for scheduled jobs (Phase 4a pilot live; Phase 4b fleet sentinel + Slack command channel, approved 2026-08-31). Operator view: `Mission-Control-Dashboard/OPS-RUNBOOK.md`. |
 | `SPEC-presales-harness.md` | Phase 3 harness design — stage map, adapters, tool policies, human gates, executed checks. |
 | `SPEC-project-manifest.md` | `project.toml` contract — what engages when a session works on a project (built 2026-10-25). |
+| `SPEC-project-scaffold.md` | New-project scaffold — the same files, writing limits and output checks for every new project (2026-12-05). |
 | `checks/judge.py` | LLM-judge runner (shadow scoring + owner-verdict logging). |
 | `checks/verdict.sh` | One-line owner verdict: `checks/verdict.sh today pass`. |
 | `checks/agreement.py` | Judge/owner agreement report — the ≥80% graduation instrument. |
@@ -81,10 +82,10 @@ It exists because frontier-plan token caps are regularly hit on mechanical work,
 | `checks/matrix_check.py` | Integration gate over the merged matrix. |
 | `checks/fault_report.py` | Fault-attribution report — the Phase 2.6 reader (class counts, routing signal, backlog). |
 | `checks/manifest_check.py` | `project.toml` validator (SPEC-project-manifest §5.3); `checks/test_manifest_check.py` is its regression test, fixtures in `checks/fixtures/manifest/`. |
-| `hooks/project-manifest-bootstrap.sh` | SessionStart hook that turns a project's `project.toml` into one short instruction block at session start (built and installed); test: `checks/test_manifest_bootstrap.py`. |
+| `hooks/project-manifest-bootstrap.sh` | SessionStart hook that turns a project's `project.toml` into one short instruction block at session start; with no manifest it offers `project-start` for a new project folder or notes an older one that is not to the standard. Tests: `checks/test_manifest_bootstrap.py`, `checks/test_bootstrap_scaffold.py`. |
 | `checks/review_gate.py` | Runs a project's declared `[review]` lenses as adversarial reviews (local subagents, or a Ringer swarm for public repos) and records the result; lens registry `checks/review_lenses.toml`; test: `checks/test_review_gate.py`. |
 | `hooks/memory-first-gate.sh` | Tool-call hook that holds work in an owner-approved project until its memory scope is loaded, then has the session announce it (built, tested and installed); test: `checks/test_memory_gate.py`. |
-| `skills/project-start/` | project-start skill and its manifest writer (`scripts/write_manifest.py`); test: `checks/test_project_start.py`. Built and installed. |
+| `skills/project-start/` | project-start skill: the new-project scaffold (`scripts/scaffold.py`, `templates/`, `intake.md`), the three tools copied into each project (`check_output.py`, `render_docx.py`, `check_contracts.py`), and the manifest writer (`scripts/write_manifest.py`). Tests: `checks/test_project_start.py`, `test_scaffold.py`, `test_check_output.py`, `test_render_docx.py`, `test_check_contracts.py`. |
 | `samples/sample.requirements.json` | Scrubbed stage-3 input adapter. |
 | `rubrics/morning-briefing.md` | Briefing rubric (v2, 2026-07-31). Line IDs stable across versions. |
 | `samples/sample.swarm.json` | Reference manifest (committed sample; real manifests are gitignored). |

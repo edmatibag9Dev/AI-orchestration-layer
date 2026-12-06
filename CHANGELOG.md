@@ -4,6 +4,31 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-05] — New-project scaffold
+
+### Added
+- `SPEC-project-scaffold.md`: one setup for every new project folder, so outputs come out the same
+  way each run. Reviewed through the design gate (abuse, coherence, enforceability; 40 findings
+  folded in).
+- `skills/project-start/scripts/scaffold.py` with `templates/` and `intake.md`: writes
+  `AGENTS.md`, a pointer `CLAUDE.md`, output specs with templates, a run template, and (repeatable
+  projects) a step skill. Dry run first; the real run needs the dry run's digest.
+- `templates/VOICE.md`: writing limits (sentence length, paragraph length, reading grade, summary
+  length, acronyms, banned words) and format rules (bulleted table cells, a page per section,
+  Sources and Provided documentation sections).
+- `check_output.py`, `render_docx.py`, `check_contracts.py`: copied into each project's `tools/`;
+  every output is checked before anyone sees it.
+- Acceptance tests: `checks/test_scaffold.py`, `test_check_output.py`, `test_render_docx.py`,
+  `test_check_contracts.py`, `test_bootstrap_scaffold.py`; fixtures in `checks/fixtures/scaffold/`.
+
+### Changed
+- `hooks/project-manifest-bootstrap.sh` v1.2: with no manifest, offers `project-start` for project
+  folders created in the last 7 days, or prints one note for an older folder missing `AGENTS.md` or
+  `CLAUDE.md`. `--json` is unchanged.
+- `skills/project-start/SKILL.md`: the scaffold flow for new folders; adoption keeps the manifest-only
+  flow.
+- `SPEC-project-manifest.md` §1, §5.1 and invariant 5 describe the hook's new-folder branches.
+
 ## [2026-12-01] — Re-scrub the action-item-triage backup
 
 ### Changed

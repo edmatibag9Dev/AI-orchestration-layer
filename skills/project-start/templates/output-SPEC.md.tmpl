@@ -1,0 +1,36 @@
+# SPEC — {{name}}
+
+**Audience:** {{audience}}
+**Decision they make from it:** {{decision}}
+**Customer-facing:** {{customer_facing_word}}
+**Format:** {{format}}
+**Summary section:** the first section, `{{summary_section}}`
+
+Fill `template.md` in this folder. Keep its sections and their order. Writing limits come from
+`~/.claude/brand/VOICE.md`; the values below may only tighten them. Change this file only with the
+owner's OK: a failing check means revising the output, never the spec.
+
+**Check command** (replace `<run>` with the run folder):
+
+```
+{{check_cmd}}
+```
+{{#customer_facing}}
+
+This output is customer-facing. After the check passes, a plain-language subagent review reads it as
+the audience above and reports what they would not understand and what can be cut. Save the review
+to `<run>/checks/{{slug}}.review.md`, then run the check command again with `--final`.
+{{/customer_facing}}
+
+```toml
+audience = {{audience_toml}}
+customer_facing = {{customer_facing_toml}}
+format = {{format_toml}}
+sections = {{sections_toml}}
+max_words_total = {{max_words_total}}
+filename = {{filename_toml}}
+[section_max_words]
+{{#section_caps}}
+{{key_toml}} = {{value}}
+{{/section_caps}}
+```
