@@ -4,6 +4,18 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-06] — review_gate: self-fix rule judges the subject
+
+### Fixed
+- `checks/review_gate.py`: `check-report` rejected any report whose own prose said "committed the"
+  or "patched the", even when it described someone else ("The author committed the key to git").
+  A self-fix claim now needs the reviewer as the subject ("I committed", "we pushed", "I've
+  patched", "I have also modified") or no subject at the start of a sentence or bullet
+  ("Committed the fix.", "- Patched the typo."). The rule also now catches "we" and "I have"
+  claims and a bare "Fixed the", which it used to miss.
+- `checks/test_review_gate.py`: 11 new cases (67 in all); the old rule gets 6 of them wrong.
+- `SPEC-project-manifest.md` §5.5 and `AGENTS.md` describe the rule and the new count.
+
 ## [2026-12-05] — render_docx: fenced code blocks
 
 ### Fixed

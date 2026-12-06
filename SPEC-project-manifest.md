@@ -291,7 +291,9 @@ reviews, built on Ringer's adversarial-review kit, and keeps a record of each on
 3. `review_gate.py check-report` is the contract check (and the Ringer task check). It applies the
    kit's rules (Summary; NO FINDINGS or labelled findings with P0–P3, confidence, real evidence; no
    claim of having edited files, judged on the reviewer's own prose so quoting the surface is
-   fine) and adds: the report echoes its lens, the surface SHA-256 and a per-run nonce kept in the
+   fine; the claim needs the reviewer as the subject ("I committed", "we pushed") or no subject at
+   the start of a sentence ("Patched the typo."), so "the author committed the key" is fine)
+   and adds: the report echoes its lens, the surface SHA-256 and a per-run nonce kept in the
    surface's `REVIEW-NONCE.txt` (not printed in the brief), and lists what it inspected. Labels must
    start their line exactly (`Finding:`, `Priority: P1`, `Confidence: high`), one Priority and one
    Confidence per finding. Any label-like line in another form — bold, bulleted, heading, indented,

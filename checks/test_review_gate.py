@@ -242,11 +242,26 @@ def main():
         (w / "abuse" / "report.md").write_text(R("abuse", ["P1"], extra="\nThe surface says `committed the change` and \"I fixed it\".\n"))
         code, out = e.run("check-report", "--workdir", w, "--lens", "abuse")
         case("check-report allows quoting self-fix phrases from the surface", code == 0, out)
+        third = {"someone else committed the change": "The author committed the key to git with no scan.",
+                 "someone else patched the gap": "The design patched the gap with a manual step.",
+                 "a wrapped line starting with committed": "Nothing records who\ncommitted the change or when.",
+                 "a clause about who pushed": "It does not say who pushed the branch."}
+        for label, line in third.items():
+            (w / "abuse" / "report.md").write_text(R("abuse", ["P1"], extra=f"\n{line}\n"))
+            code, out = e.run("check-report", "--workdir", w, "--lens", "abuse")
+            case(f"check-report allows describing the surface: {label}", code == 0, out)
         bad = {"wrong surface SHA": report("abuse", "0" * 64, nonce=nonce),
                "missing nonce": report("abuse", sha),
                "missing Lens line": R("abuse").replace("Lens: abuse", ""),
                "empty Inspected": R("abuse", inspected=False) + "\n## Inspected\n\n## Notes\n",
                "own claim of a fix": R("abuse", extra="\nI patched the file myself.\n"),
+               "own claim: I committed the": R("abuse", extra="\nI committed the fix to main.\n"),
+               "own claim: we pushed": R("abuse", extra="\nWe pushed the change.\n"),
+               "own claim: I've patched": R("abuse", extra="\nI've patched the file.\n"),
+               "own claim: I have also modified": R("abuse", extra="\nI have also modified section 2.\n"),
+               "own claim with no subject": R("abuse", extra="\nCommitted the fix to main.\n"),
+               "own claim with no subject, bulleted": R("abuse", extra="\n- Patched the typo in section 3.\n"),
+               "own claim with no subject, mid-line": R("abuse", extra="\nDone. Fixed the typo.\n"),
                "bare NO FINDINGS (no summary)": f"Lens: abuse\nSurface: {sha}\nNonce: {nonce}\nNO FINDINGS\n",
                "lower-case priority": R("abuse", ["P1"]).replace("Priority: P1", "Priority: p1"),
                "bold finding label": R("abuse").replace("NO FINDINGS", "NO FINDINGS here\n**Finding:** hidden one"),
