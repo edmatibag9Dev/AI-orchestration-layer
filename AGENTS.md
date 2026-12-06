@@ -24,7 +24,7 @@ Design in one line: **frontier model writes specs and reviews; cheap verified wo
 | `SPEC-self-healing-loop.md` | yes | Sentinel/repair pattern for scheduled jobs (Phase 4a). |
 | `SPEC-presales-harness.md` | yes | Phase 3 harness design: stage map, adapters, tool policy, gates, checks. |
 | `SPEC-project-manifest.md` | yes | `project.toml` contract (BUILT 2026-10-25): fields, examples, readers (SessionStart hook, project-start skill, validator, memory-first gate §5.4), invariants, build order and exit check. |
-| `SPEC-project-scaffold.md` | yes | New-project scaffold contract (2026-12-05): locked decisions, intake schema and validation, files written, the four scripts' contracts, `VOICE.md` limits, the startup hook's new-folder branches, the `project-start` flow, invariants, build order. |
+| `SPEC-project-scaffold.md` | yes | New-project scaffold contract (2026-12-05): locked decisions, intake schema and validation, files written, the four scripts' contracts, `VOICE.md` limits, the startup hook's new-folder branches, the `project-start` flow, invariants, build order. §10 (v3 design, 2026-12-06): the project glossary — `GLOSSARY.md` plus a run-only glossary, the intake question, the ask-never-infer term protocol, six `GLOSSARY-*` output checks. Design-reviewed 2026-12-06 (33 findings folded in); not built yet. |
 | `ESCALATION-POLICY.md` | yes | Decision-rights contract: four escalation lanes, sampling plan, fault attribution (Phase 2.6). |
 | `checks/judge.py` | yes | LLM-judge check runner implementing SPEC-judge-check (Phase 2, shadow mode). Also logs owner verdicts (`--owner-verdict`). |
 | `checks/verdict.sh` | yes | Owner-verdict shortcut — the human half of shadow mode (`verdict.sh today pass`). |
