@@ -235,7 +235,10 @@ acronyms or banned words.
   sections. Missing is a `SECTIONS` FAIL.
 - **Extra rule names:** `VOICE-MISSING` (WARN, defaults used), `VOICE-DRIFT` (WARN, hash differs
   from the canonical one), `REVIEW-MISSING` (FAIL, `--final`). A missing `--spec`, `--output` or
-  `--run` path, or a spec with no `toml` block, exits 2.
+  `--run` path, a spec with no `toml` block, a `toml` block that does not parse, or a value of
+  the wrong type (a limit or `max_words_total` that is not a number, `sections`, `banned` or
+  `acronym_allowlist` that is not a list of text) in the spec or `VOICE.md`, exits 2 and names
+  the key.
 
 | Rule | FAIL when |
 |---|---|

@@ -320,6 +320,31 @@ def main():
         code, _ = run_check(sp, run, out)
         case("spec without toml exits 2", code == 2)
 
+        # a value of the wrong type is the spec's own error: exit 2 with the key named, never a crash
+        def bad_value(label, needle, voice=VOICE, **spec_kw):
+            sp, run, out = env.make(spec=spec_text(**spec_kw))
+            code, text = run_check(sp, run, out, voice=voice)
+            case(f"{label} exits 2 naming {needle}",
+                 code == 2 and needle in text and "Traceback" not in text, f"exit {code}; " + text[-400:])
+
+        bad_value("text limit in spec", "max_grade", extra='max_grade = "nine"')
+        bad_value("true/false limit in spec", "max_sentence_words", extra="max_sentence_words = true")
+        bad_value("text max_words_total", "max_words_total", total='"600"')
+        bad_value("text section cap", "section_max_words.Summary", caps={"Summary": '"lots"'})
+        bad_value("banned as text, not a list", "banned", extra='banned = "delve"')
+        bad_value("sections as text, not a list", "sections", sections="Summary")
+        sp, run, out = env.make(spec=spec_text(extra="max_grade = = 9"))
+        code, text = run_check(sp, run, out)
+        case("spec toml that does not parse exits 2", code == 2 and "Traceback" not in text, text[-400:])
+        vbad = Path(td) / "VOICE-bad.md"
+        vtext = VOICE.read_text()
+        vbad.write_text(re.sub(r"(?m)^max_grade = .*$", 'max_grade = "nine"', vtext, count=1))
+        case("test setup: VOICE.md has a max_grade line", vbad.read_text() != vtext)
+        bad_value("text limit in VOICE.md", "max_grade", voice=vbad)
+        sp, run, out = env.make(spec=spec_text(extra="max_grade = 8.5"))
+        code, text = run_check(sp, run, out)
+        case("decimal limit still accepted", code in (0, 1) and "must be a number" not in text, text[-400:])
+
     # embedded mirror of the canonical VOICE.md
     try:
         spec = importlib.util.spec_from_file_location("check_output", CHECK)
