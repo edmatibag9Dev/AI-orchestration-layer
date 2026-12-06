@@ -1,0 +1,22 @@
+# CLAUDE.md
+
+Read `AGENTS.md` before acting. It is the full guide; this file only points to it.
+
+- Scope comes first — `AGENTS.md` › *Scope gate*.
+{{#repeatable}}
+- Start a run at the router — `skills/{{skill.name}}/SKILL.md`.
+{{/repeatable}}
+- Write every output from its template and run its check — `output-specs/<output>/SPEC.md`.
+- Writing rules — `~/.claude/brand/VOICE.md`. Looks — `~/.claude/brand/BRAND.md`.
+{{#is_repo}}
+- Stage named paths only — `CONTRIBUTING.md`.
+{{/is_repo}}
+
+## Connectors
+
+{{#connectors}}
+- **{{name}}:** {{use}}
+{{/connectors}}
+{{^connectors}}
+- None.
+{{/connectors}}

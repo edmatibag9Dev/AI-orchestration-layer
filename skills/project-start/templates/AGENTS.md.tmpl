@@ -1,0 +1,123 @@
+# AGENTS.md — guide for AI agents working in this repo
+> Standard: REPO-STANDARD 2026-10-09 · Commits, README and staging: CONTRIBUTING.md
+
+This file is the canonical entry point for any AI agent (Claude Code, Cowork, Codex, etc.)
+asked to **use, reference, extend, or rebuild** this project. Read it before acting.
+It points to where rules live; it does not restate them.
+
+## What this repo is
+
+{{purpose}}
+
+Design in one line: **{{design_line}}**
+{{#repeatable}}
+
+One unit of work: {{unit_of_work}}
+{{/repeatable}}
+
+## File map
+
+| Path | Committed? | Purpose |
+|---|---|---|
+| `AGENTS.md` | yes | This guide. |
+| `CLAUDE.md` | yes | Pointer to this file, plus the connectors this project uses. |
+| `project.toml` | yes | Project manifest: memory scope, skills, done criteria. Read by the session-start hook. |
+| `.scaffold-ledger.json` | yes | What the project scaffold wrote, with hashes. Read by `tools/check_contracts.py`. |
+| `.gitignore` | yes | Keeps run folders and source documents out of git. |
+| `REWORK.md` | yes | Every fix the owner asked for, and the rule it became. |
+| `output-specs/` | yes | One folder per output: `SPEC.md` (shape, limits, check command), `template.md`, `example.md` (a pointer only). |
+| `tools/check_output.py` | yes | Checks an output against its `SPEC.md` and the writing rules. |
+| `tools/render_docx.py` | yes | Turns a Markdown output into a Word file in the house format. |
+| `tools/check_contracts.py` | yes | Checks this project against the project standard. |
+{{#repeatable}}
+| `skills/{{skill.name}}/SKILL.md` | yes | The router: which step file to read, and the order of steps. |
+| `skills/{{skill.name}}/steps/` | yes | One contract file per step. |
+| `skills/{{skill.name}}/checks/` | yes | One exit check per step. |
+{{/repeatable}}
+| `{{output_root}}_TEMPLATE/` | yes | Blank run folder: `STATE.md`, `DECISIONS.md`, `INDEX.md`, `SOURCES.md`, `inputs/`, `checks/`. |
+| `{{output_root}}_approved/` | **no (gitignored)** | Owner-approved example outputs. Real work product. |
+| `{{output_root}}<run>/` | **no (gitignored)** | One folder per run. Real work product and source documents. |
+
+## The data contract (outputs)
+
+Every output has a folder under `output-specs/`. Its `SPEC.md` holds the audience, the sections in
+order, the word limits and the exact check command.
+
+| Output | Audience | Format | Spec |
+|---|---|---|---|
+{{#outputs}}
+| {{name}} | {{audience}} | {{format}} | `output-specs/{{slug}}/SPEC.md` |
+{{/outputs}}
+
+Rules an agent must preserve (each names its home):
+- Shape: fill `template.md` and keep its sections in order — the output's `SPEC.md`.
+- Checking: run the check command before showing an output; on FAIL revise the output, never the
+  spec, up to 2 times — the output's `SPEC.md`.
+- Writing limits — `~/.claude/brand/VOICE.md`.
+
+## How it works
+
+{{#repeatable}}
+Start at `skills/{{skill.name}}/SKILL.md`. It routes to one step file at a time.
+
+{{#steps}}
+{{n}}. **{{job}}** — `skills/{{skill.name}}/{{file}}`
+{{/steps}}
+{{/repeatable}}
+{{#one_off}}
+1. Copy `{{output_root}}_TEMPLATE/` to `{{output_root}}<run>/` (name it `<YYYY-MM-DD>-<short-name>`) and put the source documents in its `inputs/`.
+2. Fill each output's `template.md` from those documents.
+3. Run the check command in the output's `SPEC.md`; render Word files with `tools/render_docx.py`.
+{{/one_off}}
+
+## How to extend
+
+- **New output:** add `output-specs/<slug>/` with `SPEC.md`, `template.md` and `example.md`, and a
+  row in the data contract table.
+{{#repeatable}}
+- **New step:** add `skills/{{skill.name}}/steps/NN-<slug>.md` with a Contract box, a row in the
+  router's step table, and a check in `skills/{{skill.name}}/checks/`.
+{{/repeatable}}
+- **A fix the owner asked for twice:** follow `REWORK.md`.
+
+## Privacy — hard rules
+
+{{#privacy}}
+- {{.}}
+{{/privacy}}
+- Never commit anything under `{{output_root}}` except `_TEMPLATE/`.
+
+## Verification gates
+
+Run before declaring a change done:
+
+1. `python3 tools/check_contracts.py .` reports no FAIL lines.
+2. Every output touched passes the check command in its `SPEC.md`.
+{{#done}}
+{{n}}. {{text}}
+{{/done}}
+{{last_n}}. `python3 ~/.claude/skills/repo-standard/scripts/repo-check.py .` reports no FAIL lines.
+
+## Scope gate
+
+{{#has_scope_gate}}
+{{scope_gate}}
+{{/has_scope_gate}}
+{{^has_scope_gate}}
+This project has no sibling projects.
+{{/has_scope_gate}}
+
+## Staging
+
+{{#is_repo}}
+Stage named paths only. Commit format and staging rules: `CONTRIBUTING.md`. What must never be
+committed: *Privacy — hard rules* above.
+{{/is_repo}}
+{{^is_repo}}
+This folder is not a git repo, so nothing is committed. If it becomes one, run `repo-standard` first:
+it adds `CONTRIBUTING.md`, which owns the staging rules.
+{{/is_repo}}
+
+## Source documents
+
+{{sources_not_committed}}

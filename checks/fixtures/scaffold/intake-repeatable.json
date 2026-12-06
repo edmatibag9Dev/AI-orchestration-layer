@@ -1,0 +1,114 @@
+{
+  "slug": "weekly-report",
+  "name": "Weekly report",
+  "created": "2026-12-05",
+  "kind": "repo",
+  "tier": "repeatable",
+  "purpose": "Turns a week of team notes into a short report for the team lead.",
+  "design_line": "gather notes, draft the report from its template, check it, render it.",
+  "unit_of_work": "One week's report.",
+  "same_every_run": "The report sections and the writing rules.",
+  "new_each_run": "That week's notes.",
+  "skill": {
+    "name": "weekly-report",
+    "triggers": [
+      "run the weekly report",
+      "draft this week's report"
+    ]
+  },
+  "steps": [
+    {
+      "slug": "gather",
+      "job": "Collect this week's notes.",
+      "reads_run": [
+        "<run>/inputs/"
+      ],
+      "reads_every": [
+        "output-specs/report/SPEC.md"
+      ],
+      "do_not_load": [
+        "other step files"
+      ],
+      "writes": [
+        "<run>/INDEX.md"
+      ],
+      "check": "Every input file is listed in INDEX.md.",
+      "outputs": []
+    },
+    {
+      "slug": "draft",
+      "job": "Write the report from its template.",
+      "reads_run": [
+        "<run>/INDEX.md"
+      ],
+      "reads_every": [
+        "output-specs/report/template.md",
+        "output-specs/report/SPEC.md"
+      ],
+      "do_not_load": [
+        "last week's report"
+      ],
+      "writes": [
+        "<run>/report-{date}.md",
+        "<run>/report-{date}.docx"
+      ],
+      "check": "check_output.py reports no FAIL.",
+      "outputs": [
+        "report"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "slug": "report",
+      "name": "Weekly report",
+      "audience": "Team lead",
+      "decision": "What to prioritise next week",
+      "customer_facing": false,
+      "format": "docx",
+      "sections": [
+        "Summary",
+        "Findings",
+        "Next steps"
+      ],
+      "max_words_total": 600,
+      "section_max_words": {
+        "Summary": 100,
+        "Findings": 300
+      },
+      "filename": "report-{date}.docx"
+    },
+    {
+      "slug": "client-note",
+      "name": "Client note",
+      "audience": "Client sponsor",
+      "decision": "Whether to approve the next phase",
+      "customer_facing": true,
+      "format": "md",
+      "sections": [
+        "Summary",
+        "Progress",
+        "Next phase"
+      ],
+      "max_words_total": 400,
+      "section_max_words": {},
+      "filename": "client-note-{n}.md"
+    }
+  ],
+  "output_root": "deliverables/",
+  "connectors": [
+    {
+      "name": "Google Drive",
+      "use": "read the week's notes"
+    }
+  ],
+  "done": [
+    "The report passes check_output.py with no FAIL."
+  ],
+  "privacy": [
+    "Never commit files under deliverables/ except _TEMPLATE/.",
+    "Never commit names of clients."
+  ],
+  "scope_gate": "",
+  "sources_not_committed": "Source notes stay in each run's inputs/ folder, which is gitignored."
+}

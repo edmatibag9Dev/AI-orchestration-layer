@@ -1,16 +1,54 @@
 ---
 name: project-start
 description: >-
-  Write a project.toml manifest (SPEC-project-manifest) to start a new project or adopt an existing
-  folder or repo as one, so later sessions load its memory scope, skills, review gates and done
-  criteria. Triggers: "start a project", "new project", "set up a project for X", "adopt this folder
-  as a project", "add a project.toml", "make this a managed project", or multi-session work in a
-  folder with no project.toml, even without the word "manifest". Calls repo-standard when a repo is
-  needed. Not for one-off tasks, and not for editing an existing project.toml beyond what its owner
-  asks.
+  Set up a new project folder the same way every time (SPEC-project-scaffold: AGENTS.md, a pointer
+  CLAUDE.md, output specs with executed checks, a run template, a step skill for repeatable work)
+  and write its project.toml manifest (SPEC-project-manifest); or adopt an existing folder or repo
+  with a manifest only. Triggers: "start a project", "new project", "set up a project for X", "set up
+  this folder", "adopt this folder as a project", "add a project.toml", "make this a managed
+  project", the startup hook offering project-start for a new folder, or multi-session work in a
+  folder with no project.toml. Calls repo-standard when a repo is needed. Not for one-off tasks, and
+  not for editing an existing project.toml beyond what its owner asks.
 ---
 
-# project-start — write a project's manifest
+# project-start — set up a project and write its manifest
+
+**New folder** (no marker path: `AGENTS.md`, `CLAUDE.md`, `REWORK.md`, `project.toml`, `README.md`,
+`.scaffold-ledger.json`, `output-specs/`, `tools/`, `skills/`, or the output folder): run the
+scaffold first (§ *Scaffold a new project* below), then the manifest workflow. **Existing project**
+(any marker present): adoption — manifest workflow only. Old projects are restructured later, by the
+owner's choice, not by this skill.
+
+## Scaffold a new project
+
+The contract is `SPEC-project-scaffold.md` in the `AI-orchestration-layer` repo. The scaffold makes
+the same files from the same answers, every time.
+
+1. **Intake.** Ask the questions in [`intake.md`](intake.md), in order, a few at a time. Write the
+   answers to `intake.json` in the session's scratch folder, never in the project. Show the owner a
+   short summary.
+2. **Dry run.**
+   `python3 <this-skill>/scripts/scaffold.py --answers intake.json --dir <project> --dry-run`.
+   Show the owner the file list, the kept files (their context documents stay untouched) and the
+   full `CLAUDE.md`. On their OK, run it again with `--expect <digest>` (the dry run's last line).
+3. **Repo project:** run `repo-standard` in update mode (REPO-STANDARD §13: merge, never overwrite)
+   for `README.md`, `llms.txt`, `CHANGELOG.md`, `CONTRIBUTING.md` and the `.gitignore` entries.
+4. **Manifest:** the workflow below, adding `--check "python3 tools/check_contracts.py ."`.
+5. **Contracts:** `python3 tools/check_contracts.py <project>` — no FAIL lines.
+6. **Walk test:** a fresh subagent given only the project's files reports the purpose, the next
+   step, and what it would read for step 1. A wrong answer is a template bug: fix the template here,
+   not the project.
+7. Show the owner what the next session will see (step 5 of the workflow below). Commit only on
+   their OK.
+
+**Every later run** of the project: copy `<output_root>_TEMPLATE/` to a new run folder; write each
+output from its `template.md`; run the check command in its `SPEC.md` with `--write-check`. On FAIL,
+revise the output (never `SPEC.md`) up to 2 times, then show the owner the output with the remaining
+FAIL lines. Customer-facing outputs then get a plain-language subagent review, saved to
+`<run>/checks/<out>.review.md`, and the check runs again with `--final`. Each fix the owner asks for
+is a `REWORK.md` row; a second row for the same problem becomes a rule (owner-approved).
+
+## The manifest
 
 A project's `project.toml` tells every future session, through a SessionStart hook, what engages
 when work happens there: which memory buckets load, which skills fit, whether sessions read and
@@ -22,7 +60,7 @@ The manifest is small, but two of its sections are **authorization**: `[memory]`
 every session in the project can see, and `[review]` decides which gates are mandatory. That is why
 the owner confirms them, and why nothing is written before the owner has seen the values.
 
-## Workflow
+## Manifest workflow
 
 ### 1. Classify the work
 
