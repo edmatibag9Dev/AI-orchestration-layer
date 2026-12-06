@@ -4,6 +4,23 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-06] — Scaffold spec v3: project glossary (design)
+
+### Added
+- `SPEC-project-scaffold.md` §10: a per-project `GLOSSARY.md` of agreed acronyms and terms, plus
+  a run-only glossary in each run folder. The owner seeds it at intake (new question 23). During
+  a run the agent asks about any new term and never infers it. A row is added only after the
+  owner says yes, recorded as a `DECISIONS.md` row. Six `GLOSSARY-*` rules in `check_output.py`
+  hold every output to the agreed acronyms, and check files hash the glossaries.
+- §1 records the owner's choices: run-only and all-runs scope, FAIL for an acronym not in a
+  glossary, no shared cross-project glossary, no backfill of existing projects yet.
+- Design review (abuse, coherence, enforceability): 33 findings, 31 fixed in the spec, 2 deferred
+  (a names-list check for client names in the committed glossary).
+
+### Changed
+- §2, §3.1, §4.3, §4.4, §7 and §8 point to §10. `GLOSSARY.md` is not a marker path. Design only:
+  no templates or scripts change yet.
+
 ## [2026-12-06] — review_gate: self-fix rule judges the subject
 
 ### Fixed
