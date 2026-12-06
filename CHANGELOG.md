@@ -4,6 +4,16 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-05] — check_output: wrong-type values stop cleanly
+
+### Fixed
+- `check_output.py` 1.0.1: a limit written as text (`max_grade = "nine"`), a true/false limit, a
+  word list written as text, or a spec `toml` block that does not parse used to crash with a
+  Python traceback. It now prints `FAIL SPEC` or `FAIL VOICE` naming the key and exits 2, as the
+  spec already did for a missing `toml` block. Decimal limits are still accepted.
+- `checks/test_check_output.py`: 10 new cases (74 in all); the old checker fails 8 of them.
+- `SPEC-project-scaffold.md` §4.3: the exit-2 list names these cases.
+
 ## [2026-12-05] — New-project scaffold
 
 ### Added

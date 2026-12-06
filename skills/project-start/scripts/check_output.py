@@ -1,4 +1,4 @@
-# check_output.py — skills/project-start/scripts, version 1.0.0
+# check_output.py — skills/project-start/scripts, version 1.0.1
 import argparse
 import hashlib
 import json
@@ -70,6 +70,35 @@ def parse_toml_block(text):
     if not m:
         return None
     return tomllib.loads(m.group(1))
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_str_list(v):
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def limit_type_errors(toml, spec=False):
+    """Return one message per value of the wrong type. Limits must be numbers, word lists lists of
+    text; a spec's own sections, max_words_total and section_max_words are checked too."""
+    errors = []
+    for k in NUMERIC_LIMIT_KEYS + (("max_words_total",) if spec else ()):
+        if k in toml and not _is_number(toml[k]):
+            errors.append(f"{k} must be a number, got {toml[k]!r}")
+    for k in ("acronym_allowlist", "banned") + (("sections",) if spec else ()):
+        if k in toml and not _is_str_list(toml[k]):
+            errors.append(f"{k} must be a list of text, got {toml[k]!r}")
+    if spec and "section_max_words" in toml:
+        caps = toml["section_max_words"]
+        if not isinstance(caps, dict):
+            errors.append(f"section_max_words must be a table, got {caps!r}")
+        else:
+            for s, cap in caps.items():
+                if not _is_number(cap):
+                    errors.append(f"section_max_words.{s} must be a number, got {cap!r}")
+    return errors
 
 
 def merge_limits(current, new, rule_name):
@@ -209,7 +238,16 @@ def run_check(args, spec_toml):
         findings.append(("WARN", "VOICE-MISSING", voice_path, "defaults used"))
     else:
         vt = Path(voice_path).read_text()
-        vtoml = parse_toml_block(vt)
+        try:
+            vtoml = parse_toml_block(vt)
+        except tomllib.TOMLDecodeError as e:
+            print(f"FAIL VOICE: toml block does not parse in {voice_path}: {e}")
+            return 2
+        bad = limit_type_errors(vtoml or {})
+        if bad:
+            for msg in bad:
+                print(f"FAIL VOICE {voice_path}: {msg}")
+            return 2
         if vtoml:
             limits, vfind = merge_limits(limits, vtoml, "VOICE-LOOSENS")
             for lvl, rule, msg in vfind:
@@ -639,9 +677,18 @@ def main():
         return 2
 
     spec_text = Path(args.spec).read_text()
-    spec_toml = parse_toml_block(spec_text)
+    try:
+        spec_toml = parse_toml_block(spec_text)
+    except tomllib.TOMLDecodeError as e:
+        print(f"FAIL SPEC: toml block does not parse: {e}")
+        return 2
     if spec_toml is None:
         print("FAIL SPEC: no toml block")
+        return 2
+    bad = limit_type_errors(spec_toml, spec=True)
+    if bad:
+        for msg in bad:
+            print(f"FAIL SPEC {args.spec}: {msg}")
         return 2
 
     return run_check(args, spec_toml)
