@@ -173,6 +173,45 @@ def main():
                         teal = True
         case("links are teal 2C7A6B", teal)
 
+        # fenced code blocks: lines kept verbatim, never read as Markdown
+        code_lines = ["# not a heading", "## not a section", "| not | a table |", "- not a list",
+                      "  indented **not bold**", "", "last line"]
+        cmd, cout = td / "code.md", td / "code.docx"
+        cmd.write_text("# Code\n\nRun this:\n```bash\n" + "\n".join(code_lines) + "\n```\nAfter the block.\n")
+        code, text = run(cmd, cout)
+        case("code block renders and exits 0", code == 0 and cout.exists(), text[-500:])
+        if code == 0 and cout.exists():
+            cd = Document(str(cout))
+            cps = cd.paragraphs
+            case("no heading from inside the block", [p.text for p in cps if p.style.name.startswith("Heading")] == ["Code"],
+                 [(p.style.name, p.text) for p in cps])
+            case("no table from inside the block", len(cd.tables) == 0)
+            case("no list from inside the block", not any(p.style.name.startswith("List") for p in cps),
+                 [p.style.name for p in cps])
+            blocks = [p for p in cps if p.runs and all(r.font.name == "IBM Plex Mono" for r in p.runs)]
+            case("block is one paragraph", len(blocks) == 1, [p.text for p in blocks])
+            if blocks:
+                b = blocks[0]
+                got = [r.text.rstrip("\n") for r in b.runs]
+                case("block lines kept verbatim, blank line and indent included", got == code_lines, got)
+                case("no bold inside the block", not any(r.bold for r in b.runs))
+                case("lines joined by line breaks", len(b._p.findall(f".//{W}br")) == len(code_lines) - 1)
+                case("block is shaded", b._p.pPr is not None and b._p.pPr.find(f"{W}shd") is not None)
+            plain = [p.text for p in cps if p not in blocks and not p.style.name.startswith("Heading")]
+            case("text before and after the block stays separate", plain == ["Run this:", "After the block."], plain)
+        unc, uout = td / "unclosed.md", td / "unclosed.docx"
+        unc.write_text("# Title\n\nIntro.\n\n```\nfirst\n## still code\n")
+        code, text = run(unc, uout)
+        ok = code == 0 and uout.exists()
+        if ok:
+            last = Document(str(uout)).paragraphs[-1]
+            ok = last.style.name == "Normal" and "## still code" in last.text and last.runs[0].font.name == "IBM Plex Mono"
+        case("unclosed fence runs to the end as code", ok, text[-300:])
+        fake = td / "fakeh1.md"
+        fake.write_text("```\n# only inside code\n```\n\n## Section\n")
+        code, text = run(fake, td / "z.docx")
+        case("a '# ' line inside code is not a title → exit 1", code == 1, text[-300:])
+
         # exit codes
         nohead = td / "nohead.md"
         nohead.write_text("## Only a section\n\nText.\n")

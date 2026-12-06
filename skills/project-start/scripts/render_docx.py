@@ -1,4 +1,4 @@
-# render_docx.py — skills/project-start/scripts, version 1.0.0
+# render_docx.py — skills/project-start/scripts, version 1.1.0
 """Render a Markdown report into a branded Word document."""
 
 import re
@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, site.getusersitepackages())
 
 from docx import Document
-from docx.shared import RGBColor, Inches
+from docx.shared import RGBColor, Inches, Pt
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -17,6 +17,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 NAVY = RGBColor(0x2B, 0x4C, 0x7E)
 TEAL_HEX = '2C7A6B'
 SHADE_HEX = 'DCE3ED'
+CODE_SHADE_HEX = 'F2F4F7'
 SCHEMES = ('https', 'http', 'mailto')
 
 TOKEN_RE = re.compile(
@@ -160,6 +161,30 @@ def process_table(doc, table_lines):
         ri += 1
 
 
+def is_fence(line):
+    # Same rule as check_output.py: a line whose stripped text starts with ``` opens or closes a block.
+    return line.strip().startswith('```')
+
+
+def add_code_block(doc, code_lines):
+    """One shaded paragraph in IBM Plex Mono; lines kept verbatim (no Markdown parsing), joined by
+    line breaks so the block stays together."""
+    p = doc.add_paragraph()
+    pPr = p._p.get_or_add_pPr()
+    shd = OxmlElement('w:shd')
+    shd.set(qn('w:val'), 'clear')
+    shd.set(qn('w:fill'), CODE_SHADE_HEX)
+    pPr.append(shd)
+    p.paragraph_format.left_indent = Inches(0.2)
+    for n, code_line in enumerate(code_lines):
+        r = p.add_run(code_line.rstrip('\r'))
+        r.font.name = 'IBM Plex Mono'
+        r.font.size = Pt(9)
+        if n < len(code_lines) - 1:
+            r.add_break()
+    return p
+
+
 def setup_styles(doc):
     try:
         doc.styles['Normal'].font.name = 'Inter'
@@ -183,6 +208,17 @@ def render(text, out_path):
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
+        if is_fence(line):
+            i += 1
+            code_lines = []
+            while i < len(lines) and not is_fence(lines[i]):
+                code_lines.append(lines[i])
+                i += 1
+            i += 1  # the closing fence; an unclosed block runs to the end, as in check_output.py
+            while code_lines and code_lines[-1].strip() == '':
+                code_lines.pop()
+            add_code_block(doc, code_lines or [''])
+            continue
         if stripped == '':
             i += 1
             continue
@@ -237,7 +273,7 @@ def render(text, out_path):
             ll = lines[i]
             if ll.strip() == '':
                 break
-            if re.match(r'^#{1,4}\s+', ll) or ll.strip().startswith('|'):
+            if re.match(r'^#{1,4}\s+', ll) or ll.strip().startswith('|') or is_fence(ll):
                 break
             lt2, _, _ = list_type(ll)
             if lt2 is not None:
@@ -261,7 +297,12 @@ def main():
         print(f"render_docx: input not found: {md_path}", file=sys.stderr)
         return 2
     text = md_path.read_text()
-    has_h1 = any(re.match(r'^#\s', line) for line in text.split('\n'))
+    has_h1, in_code = False, False
+    for line in text.split('\n'):
+        if is_fence(line):
+            in_code = not in_code
+        elif not in_code and re.match(r'^#\s', line):
+            has_h1 = True  # a "# " line inside a code block is not a title
     if not has_h1:
         print(f"render_docx: {md_path} has no '# ' title (H1)", file=sys.stderr)
         return 1
