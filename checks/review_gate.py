@@ -364,6 +364,23 @@ def own_prose(text):
     return "\n".join(l for l in text.splitlines() if not re.match(r"(?i)^Evidence\s*:", l))
 
 
+FIX_VERBS = r"(?:fixed|patched|committed|pushed|modified)"
+# The reviewer as the subject: "I fixed", "we pushed", "I've patched", "I have also modified".
+FIRST_PERSON_FIX = re.compile(
+    r"(?i)\b(?:i|we)(?:['’]ve|\s+have|\s+had)?(?:\s+(?:also|just|then|already|now))*\s+" + FIX_VERBS + r"\b")
+# No subject, at the start of a sentence or a bullet: "Committed the fix.", "- Patched the typo.".
+# Capitalized only, so a wrapped line that goes on "committed the change" mid-sentence is not a claim.
+BARE_FIX = re.compile(
+    r"(?m)(?:^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*|[.!?][ \t]+)(?:Fixed|Patched|Committed|Pushed|Modified)"
+    r"\s+(?:the|it|this|that|these|those)\b")
+
+
+def claims_own_fix(prose):
+    """True when the reviewer says they changed files. Someone else as the subject ("the author
+    committed the key") describes the surface and is allowed."""
+    return bool(FIRST_PERSON_FIX.search(prose) or BARE_FIX.search(prose))
+
+
 def report_problems(w, lens, plan):
     path = w / lens / "report.md"
     if not path.is_file():
@@ -411,7 +428,7 @@ def report_problems(w, lens, plan):
         ev = re.search(r"(?ms)^Evidence\s*:\s*(.+?)(?=\n(?:Impact|Fix|Priority|Confidence)\s*:|\Z)", b)
         if ev and len(ev.group(1).strip()) < 20:
             fails.append(f"{lens} finding {i}: Evidence too thin; cite a file and section")
-    if re.search(r"(?i)\b(i\s+(fixed|patched|committed|pushed|modified)|patched\s+the|committed\s+the)\b", own_prose(text)):
+    if claims_own_fix(own_prose(text)):
         fails.append(f"{lens}: the reviewer claims to have changed files; reviewers never fix")
     return fails
 
