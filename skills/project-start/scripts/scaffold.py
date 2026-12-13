@@ -1,18 +1,20 @@
-# project scaffold — skills/project-start/scripts, version 1.0.0
+# project scaffold — skills/project-start/scripts, version 1.1.0
 """Create deterministic project starter files from a validated intake."""
 
 import argparse
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import re
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 ROOT_KEYS = {"slug", "name", "created", "kind", "tier", "purpose", "design_line", "outputs",
              "output_root", "connectors", "done", "privacy", "scope_gate", "sources_not_committed"}
@@ -20,6 +22,10 @@ REPEAT_KEYS = {"unit_of_work", "same_every_run", "new_each_run", "skill", "steps
 OUTPUT_KEYS = {"slug", "name", "audience", "decision", "customer_facing", "format", "sections",
                "max_words_total", "section_max_words", "filename"}
 STEP_KEYS = {"slug", "job", "reads_run", "reads_every", "do_not_load", "writes", "check", "outputs"}
+GLOSSARY_KEYS = {"term", "meaning", "not_this", "notes"}
+GLOSSARY_MAX_ITEMS = 100
+FILE_NAME_RUN_RE = re.compile(r"[A-Za-z0-9_./<>-]+")
+FILE_EXT_RE = re.compile(r"\.[A-Za-z]{1,5}(?![A-Za-z])")
 MARKERS = ("AGENTS.md", "CLAUDE.md", "REWORK.md", "project.toml", "README.md",
            ".scaffold-ledger.json", "output-specs", "tools", "skills")
 TOOL_NAMES = ("check_output.py", "render_docx.py", "check_contracts.py")
@@ -36,7 +42,65 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def validate_intake(data):
+def glossary_lib():
+    """The glossary rules (§10.1) live in check_output.py beside this script; load them from there."""
+    path = Path(__file__).resolve().parent / "check_output.py"
+    spec = importlib.util.spec_from_file_location("scaffold_glossary_rules", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_allowlist(templates_dir):
+    """acronym_allowlist from the canonical VOICE.md in the templates folder; empty if unreadable."""
+    try:
+        text = (Path(templates_dir) / "VOICE.md").read_text(encoding="utf-8")
+        block = re.search(r"```toml\n(.*?)```", text, re.S)
+        value = tomllib.loads(block.group(1)).get("acronym_allowlist", []) if block else []
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        return []
+    return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
+
+
+def prose_fields(data):
+    """The prose fields §10.2 scans for acronyms, as (path, text). Path and name fields are skipped."""
+    out = []
+
+    def add(path, value):
+        if isinstance(value, str):
+            out.append((path, value))
+
+    for key in ("purpose", "design_line", "unit_of_work", "same_every_run", "new_each_run",
+                "scope_gate", "sources_not_committed"):
+        add(f"intake.{key}", data.get(key))
+    for i, step in enumerate(data.get("steps") or []):
+        if isinstance(step, dict):
+            add(f"intake.steps[{i}].job", step.get("job"))
+            add(f"intake.steps[{i}].check", step.get("check"))
+    for i, out_item in enumerate(data.get("outputs") or []):
+        if isinstance(out_item, dict):
+            for key in ("name", "audience", "decision"):
+                add(f"intake.outputs[{i}].{key}", out_item.get(key))
+            for j, section in enumerate(out_item.get("sections") or []):
+                add(f"intake.outputs[{i}].sections[{j}]", section)
+    for key in ("done", "privacy"):
+        for i, value in enumerate(data.get(key) or []):
+            add(f"intake.{key}[{i}]", value)
+    for i, connector in enumerate(data.get("connectors") or []):
+        if isinstance(connector, dict):
+            add(f"intake.connectors[{i}].use", connector.get("use"))
+    skill = data.get("skill")
+    if isinstance(skill, dict):
+        for i, value in enumerate(skill.get("triggers") or []):
+            add(f"intake.skill.triggers[{i}]", value)
+    for i, item in enumerate(data.get("glossary") or []):
+        if isinstance(item, dict):
+            add(f"intake.glossary[{i}].meaning", item.get("meaning"))
+            add(f"intake.glossary[{i}].notes", item.get("notes"))
+    return out
+
+
+def validate_intake(data, allowlist=()):
     """Return a validated copy and a list of validation problems."""
     problems = []
 
@@ -57,7 +121,7 @@ def validate_intake(data):
         return data, ["intake: must be an object"]
     tier = data.get("tier")
     allowed = ROOT_KEYS | (REPEAT_KEYS if tier == "repeatable" else set())
-    exact_keys(data, allowed, allowed, "intake")
+    exact_keys(data, allowed | {"glossary"}, allowed, "intake")
     if tier not in ("one-off", "repeatable"):
         problem("intake.tier", "must be one-off or repeatable")
     if tier == "one-off":
@@ -187,6 +251,61 @@ def validate_intake(data):
             if not isinstance(output, str) or output not in seen:
                 problem(path + ".outputs", f"unknown output: {output}")
 
+    lib = glossary_lib()
+    glossary = data.get("glossary", [])
+    if not isinstance(glossary, list):
+        problem("intake.glossary", "must be a list")
+        glossary = []
+    if len(glossary) > GLOSSARY_MAX_ITEMS:
+        problem("intake.glossary", f"list exceeds {GLOSSARY_MAX_ITEMS} items")
+    term_seen = {}
+    for i, item in enumerate(glossary):
+        path = f"intake.glossary[{i}]"
+        if not exact_keys(item, GLOSSARY_KEYS, GLOSSARY_KEYS, path):
+            continue
+        for key in ("term", "meaning", "notes"):
+            if not isinstance(item.get(key), str):
+                problem(f"{path}.{key}", "must be str")
+        not_this = item.get("not_this")
+        if not isinstance(not_this, list) or any(not isinstance(x, str) for x in not_this):
+            problem(f"{path}.not_this", "must be a list of strings")
+            not_this = []
+        term, meaning = item.get("term"), item.get("meaning")
+        if isinstance(term, str):
+            if not (lib.glossary_is_acronym(term) or lib.GLOSSARY_WORD_RE.fullmatch(term)):
+                problem(f"{path}.term", "must be an acronym of 2-6 capitals, or a word or phrase of up to 40 characters")
+            if term.casefold() in term_seen:
+                problem(f"{path}.term", f"repeats intake.glossary[{term_seen[term.casefold()]}].term (case is ignored)")
+            term_seen.setdefault(term.casefold(), i)
+            if term in allowlist:
+                problem(f"{path}.term", "is in acronym_allowlist, which is only for capitals that are not acronyms")
+        if isinstance(meaning, str):
+            if not meaning.strip():
+                problem(f"{path}.meaning", "is required")
+            if isinstance(term, str) and lib.glossary_is_acronym(term) and ("(" in meaning or ")" in meaning):
+                problem(f"{path}.meaning", "an acronym's meaning is its expansion, with no brackets; put explanations in notes")
+        if len(not_this) > 5:
+            problem(f"{path}.not_this", "holds more than 5 items")
+        for j, value in enumerate(not_this):
+            if not value.strip() or len(value) > 60:
+                problem(f"{path}.not_this[{j}]", "must be 1-60 characters")
+        for key, value in (("term", term), ("meaning", meaning), ("notes", item.get("notes")),
+                           *((f"not_this[{j}]", x) for j, x in enumerate(not_this))):
+            if isinstance(value, str) and ("|" in value or lib.GLOSSARY_HTML_RE.search(value)):
+                problem(f"{path}.{key}", "must not hold | or HTML")
+
+    terms = {item["term"].casefold() for item in glossary
+             if isinstance(item, dict) and isinstance(item.get("term"), str)}
+    for path, text in prose_fields(data):
+        masked = FILE_NAME_RUN_RE.sub(
+            lambda m: " " * len(m.group()) if FILE_EXT_RE.search(m.group()) else m.group(), text)
+        reported = set()
+        for tok in lib.glossary_tokens(masked):
+            if tok in allowlist or tok.casefold() in terms or tok in reported:
+                continue
+            reported.add(tok)
+            problems.append(f'acronym "{tok}" in {path} is not in glossary')
+
     def inspect(value, path, key=""):
         if isinstance(value, str):
             cap = 600 if key == "purpose" else 400 if key in ("scope_gate", "sources_not_committed") else 200
@@ -200,7 +319,7 @@ def validate_intake(data):
             if value.startswith(("#", ">")):
                 problem(path, "must not start with # or >")
         elif isinstance(value, list):
-            if len(value) > 20:
+            if len(value) > 20 and path != "intake.glossary":
                 problem(path, "list exceeds 20 items")
             for i, item in enumerate(value):
                 inspect(item, f"{path}[{i}]")
@@ -288,6 +407,11 @@ def render_files(intake, templates_dir, tools_dir):
         "same_every_run": "", "new_each_run": "", "repeatable": intake["tier"] == "repeatable",
         "one_off": intake["tier"] == "one-off", "is_repo": intake["kind"] == "repo",
         "has_scope_gate": bool(intake["scope_gate"]),
+        "glossary_rows": [
+            {"term": item["term"], "meaning": item["meaning"], "notes": item["notes"],
+             "not_this_md": "<br>".join(f"- {value}" for value in item["not_this"])}
+            for item in intake.get("glossary", [])
+        ],
     })
     if intake["tier"] == "repeatable":
         root.update({key: intake[key] for key in REPEAT_KEYS})
@@ -334,6 +458,8 @@ def render_files(intake, templates_dir, tools_dir):
         for source, target in (("reads_run", "reads_run_md"), ("reads_every", "reads_every_md"),
                                ("do_not_load", "do_not_load_md"), ("writes", "writes_md")):
             item[target] = markdown_items(item[source])
+        # the step template lists both glossaries first, then these (§10.3)
+        item["reads_every_md_list"] = markdown_items(item["reads_every"]) if item["reads_every"] else ""
         item["step_outputs"] = [output_map[slug] for slug in item["outputs"]]
         enriched_steps.append(item)
     root["steps"] = enriched_steps
@@ -346,6 +472,7 @@ def render_files(intake, templates_dir, tools_dir):
         "AGENTS.md": template("AGENTS.md.tmpl"),
         "CLAUDE.md": template("CLAUDE.md.tmpl"),
         "REWORK.md": template("REWORK.md.tmpl"),
+        "GLOSSARY.md": template("GLOSSARY.md.tmpl"),
         ".gitignore": template("gitignore.tmpl"),
     }
     for output in enriched_outputs:
@@ -354,7 +481,7 @@ def render_files(intake, templates_dir, tools_dir):
         files[f"{base}/template.md"] = template("output-template.md.tmpl", (output,))
         files[f"{base}/example.md"] = template("output-example.md.tmpl", (output,))
     run_root = intake["output_root"] + "_TEMPLATE"
-    for name in ("STATE", "DECISIONS", "INDEX", "SOURCES"):
+    for name in ("STATE", "DECISIONS", "INDEX", "SOURCES", "GLOSSARY"):
         files[f"{run_root}/{name}.md"] = template(f"run-{name}.md.tmpl")
     keep = template("run-keep.tmpl")
     files[f"{run_root}/inputs/.keep"] = keep
@@ -368,6 +495,19 @@ def render_files(intake, templates_dir, tools_dir):
             files[f"{skill_base}/{step['file']}"] = template("step.md.tmpl", (step,))
             files[f"{skill_base}/{step['check_file']}"] = template("check_step.py.tmpl", (step,))
     return files
+
+
+def rendered_glossary_problems(files, intake, allowlist):
+    """Both rendered glossaries must pass §10.1, or nothing is written."""
+    lib = glossary_lib()
+    paths = {"project": "GLOSSARY.md", "run": intake["output_root"] + "_TEMPLATE/GLOSSARY.md"}
+    parsed = {kind: lib.parse_glossary(files[path].decode("utf-8"), kind) for kind, path in paths.items()}
+    known = {row["term"].casefold() for g in parsed.values() for row in g["rows"]}
+    problems = []
+    for kind, path in paths.items():
+        for line, message in parsed[kind]["problems"] + lib.glossary_cross_problems(parsed[kind], known, allowlist):
+            problems.append(f"{path} line {line}: {message} (SPEC-project-scaffold §10.1)")
+    return problems
 
 
 def write_files(project_dir, files, intake, digest):
@@ -438,6 +578,10 @@ def existing_state(target, intake):
     temp = target.parent / f".scaffold-tmp-{intake['slug']}"
     if temp.exists():
         problems.append(f"temporary folder exists: {temp.name}")
+    for entry in sorted(target.iterdir()):
+        if entry.name.lower() == "glossary.md":
+            problems.append(f"glossary file exists: {entry.name}. Import its rows at intake, then rename it "
+                            "(for example GLOSSARY.owner-draft.md): SPEC-project-scaffold §10.2")
     kept = []
     if not problems:
         kept = sorted(str(path.relative_to(target)) for path in target.rglob("*")
@@ -457,7 +601,11 @@ def main(argv=None):
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         print(f"bad JSON: {exc}", file=sys.stderr)
         return 2
-    intake, problems = validate_intake(data)
+    script_dir = Path(__file__).resolve().parent
+    templates = Path(args.templates) if args.templates else script_dir.parent / "templates"
+    tools = Path(args.tools) if args.tools else script_dir
+    allowlist = load_allowlist(templates)
+    intake, problems = validate_intake(data, allowlist)
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
@@ -465,13 +613,14 @@ def main(argv=None):
     if conflicts:
         print("\n".join(conflicts), file=sys.stderr)
         return 1
-    script_dir = Path(__file__).resolve().parent
-    templates = Path(args.templates) if args.templates else script_dir.parent / "templates"
-    tools = Path(args.tools) if args.tools else script_dir
     try:
         files = render_files(intake, templates, tools)
     except (OSError, UnicodeError, ValueError, KeyError) as exc:
         print(f"render error: {exc}", file=sys.stderr)
+        return 1
+    problems = rendered_glossary_problems(files, intake, allowlist)
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
         return 1
     digest, hashes = file_digest(files)
     for relative in sorted(files):

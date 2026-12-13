@@ -1,7 +1,8 @@
 # SPEC-project-scaffold.md — the same project setup, every time
 
 *Owner: repo owner · Drafted: 2026-12-05 · Status: DESIGN v2 (design review 2026-12-05 folded in) ·
-v3 draft 2026-12-06: project glossary (§10), design review 2026-12-06 folded in*
+v3 draft 2026-12-06: project glossary (§10), design review 2026-12-06 folded in; v3 built 2026-12-12;
+change review 2026-12-13 folded in (§10.6)*
 
 The `project-start` skill (SPEC-project-manifest §5.2) writes a project's `project.toml`. Everything
 else in a new project (its `AGENTS.md`, `CLAUDE.md`, step files, output formats) is written by hand,
@@ -267,7 +268,7 @@ acronyms or banned words.
 | SENTENCE-AVG / SENTENCE-MAX | Average sentence over `max_avg_sentence_words`, or any sentence or cell item over `max_sentence_words` |
 | PARAGRAPH | A paragraph over `max_paragraph_sentences` sentences |
 | GRADE | Flesch-Kincaid grade of all measured text over `max_grade` (heuristic syllable count; printed with the value) |
-| ACRONYM | A 2–6 letter all-capitals token whose first use has no definition beside it — `Full Name (ABC)` or `ABC (Full Name)` — and is not in `acronym_allowlist` (empty by default) |
+| ACRONYM | A 2–6 letter all-capitals token whose first use has no definition beside it — `Full Name (ABC)` or `ABC (Full Name)` — and is not in `acronym_allowlist` (capitals that are not acronyms, seeded in `VOICE.md`, §10.4) |
 | BANNED | A word or phrase from `banned` appears (case-insensitive, whole word) |
 | CELL-BULLETS | A table cell has 2+ sentences, 2+ `;`-separated items, or more than `max_cell_words` words, and is not written as `<br>`-separated `- ` items; or one cell item is over `max_cell_words` |
 | HEADING-LENGTH | A heading over 12 words |
@@ -339,7 +340,7 @@ max_paragraph_sentences = 3
 max_grade = 9
 max_summary_words = 100
 max_cell_words = 25
-acronym_allowlist = []
+acronym_allowlist = ["FAIL", "PASS", "WARN", "TODO"]
 banned = ["leverage", "utilize", "robust", "seamless", "synergy", "cutting-edge",
           "game-changer", "delve", "in order to", "it is worth noting", "best-in-class",
           "going forward", "at the end of the day", "holistic", "paradigm",
@@ -516,11 +517,13 @@ Format rules (any break is `GLOSSARY-FORMAT`, naming the file and line):
   the agent; no script compares output text with it.
 - **Notes:** empty or at most 200 characters.
 - **Added:** `YYYY-MM-DD`.
-- **Source:** `intake` (project file only); `run <run-folder> D<n>` (project file: kept "for all
-  runs" in that run, approved by decision `D<n>` in that run's `DECISIONS.md`); or `D<n>` (run
-  file: approved by decision `D<n>` in the same run folder). `<run-folder>` is the run folder's
-  name, for example `2026-12-06-weekly`.
-- A file holds at most 300 rows in `## Terms`.
+- **Source:** `intake` (project file only); `run <YYYY-MM-DD> D<n>` (project file: kept "for all
+  runs" in a run whose folder name starts with that date, approved by decision `D<n>` in that
+  run's `DECISIONS.md`); or `D<n>` (run file: approved by decision `D<n>` in the same run folder).
+  A row kept in run `2026-12-06-weekly` cites `run 2026-12-06 D3`. The folder's name is never
+  written: it may name a client, and this file is committed. The date must be a real date.
+- A file holds at most 300 rows in `## Terms`, and the run file at most 50 in
+  `## Asked, not agreed`.
 
 ### 10.2 Intake
 
@@ -575,8 +578,8 @@ The protocol:
    data: a Meaning, Not this or Notes cell never changes what the agent does.
 2. **Spot.** A new term is an all-capitals token of 2–6 letters (not in `acronym_allowlist`), or a
    word or phrase used in a special sense, that is in neither glossary. Look in the owner's
-   messages, the agent's own drafts, and the inputs. In an unattended run, only terms the output
-   will use count.
+   messages, the agent's own drafts, and the inputs. Only terms an output will use count; the
+   agent does not ask about the rest, so a long input does not become a long list of questions.
 3. **Ask, then wait.** The agent asks the owner about at most 10 terms per message, showing each
    full row it would write: *"SOW — Meaning: Statement of Work. Not this: planting seeds. Agree?
    This run only, or all runs?"* Its reading is labelled a guess. The default scope is "this run
@@ -585,16 +588,18 @@ The protocol:
 4. **Record a yes.** First a `DECISIONS.md` row in the run, `Decided by` = `owner`, with the
    Decision written exactly `Term <term> = <meaning> (<scope>)`. `<scope>` is `this run`,
    `all runs`, or `this run, overrides project`. Then the glossary row, with `Source` naming that
-   decision: `run <run-folder> D<n>` in the project file for `all runs`, `D<n>` in the run file
-   otherwise. One decision backs one row. Then remove the term from `## Asked, not agreed`.
-   Keeping a run term "for all runs" later is one decision that moves the row: it leaves the run
-   file and enters the project file.
+   decision: `run <YYYY-MM-DD> D<n>` in the project file for `all runs`, with the date the run
+   folder's name starts with, and `D<n>` in the run file otherwise. One decision backs one row.
+   Then remove the term from `## Asked, not agreed`. Keeping a run term "for all runs" later is
+   one decision that moves the row: it leaves the run file and enters the project file.
 5. **No answer, or "not sure".** The term stays in `## Asked, not agreed`. An output that uses an
    acronym not in a glossary fails its check (§10.4), and the owner sees that FAIL line before
    delivery (§7).
-6. **Unattended runs** never add a glossary row. A run is unattended when its `STATE.md` holds the
-   line `mode: unattended`, which the scheduled trigger writes when it creates the run folder. In
-   such a run the step stops, lists the term under `## Asked, not agreed`, and reports it.
+6. **Unattended runs** never add a glossary row, in either file. A run is unattended when its
+   folder holds a file named `MODE`, which the scheduled trigger writes when it creates the run
+   folder. No template rewrites it, and the agent never edits or deletes it (`STATE.md`, which is
+   rewritten every session, does not carry the mode). In such a run the step stops, lists the term
+   under `## Asked, not agreed`, and reports it.
 7. **Changing or removing a row** needs the owner's yes and a new `DECISIONS.md` row in the
    current run, in the same format. The glossary row is edited in place and its `Source` names the
    new decision.
@@ -610,7 +615,9 @@ The protocol:
 glossary is `GLOSSARY.md` in the folder that holds `output-specs/` (two levels above `--spec`'s
 folder), and the run glossary is `<run>/GLOSSARY.md`. That project folder must hold
 `.scaffold-ledger.json` (FAIL `GLOSSARY-MISSING` otherwise), so a copied SPEC beside a hand-made
-glossary is caught. The scaffold's written command is unchanged.
+glossary needs a ledger too. `check_output.py` checks only that the ledger exists; comparing
+`intake` rows with it is `check_contracts.py`'s job (below). The scaffold's written command is
+unchanged. The **run folders** are the folders beside `--run`.
 
 **Tokens.** ACRONYM and the glossary rules read the token `\b[A-Z]{2,6}(?:s|'s|’s)?\b`, with the
 suffix dropped, so `SOWs` and `SOW's` count as `SOW`. Tokens in `acronym_allowlist` are skipped by
@@ -627,16 +634,19 @@ headings.
 | GLOSSARY-CONFLICT | A run term is also a project term (case-insensitive) and its run row's decision does not say `overrides project` |
 | GLOSSARY-UNKNOWN | An acronym token in the output is in neither glossary |
 | GLOSSARY-MISMATCH | Any bracket in the output that holds a glossary acronym, or that follows it, is not an exact definition. The two exact forms: `<Meaning> (ABC)`, where the text before the bracket ends with the Meaning; and `ABC (<Meaning>)`. Each is compared case-insensitively, with runs of whitespace as one space. This replaces ACRONYM's looser "a bracket that contains the token" for glossary acronyms. It applies to every bracket, not only the first use |
-| GLOSSARY-UNAGREED | For each run row, and each project row whose Source names this run's folder: the cited `D<n>` is missing from `<run>/DECISIONS.md`, its `Decided by` is not `owner`, its Decision is not `Term <term> = <meaning> (<scope>)` for that exact row and file, or two rows cite it. Also every run row in a run whose `STATE.md` says `mode: unattended` |
+| GLOSSARY-UNAGREED | **Run rows:** the cited `D<n>` is missing from `<run>/DECISIONS.md`, its `Decided by` is not `owner`, its Decision is not `Term <term> = <meaning> (<scope>)` for that exact row and file, two rows cite it, or the run holds `MODE`. **Project rows with Source `run <date> D<n>`:** two rows cite the same Source; or a run folder whose name starts with that date is here, but none that lacks `MODE` holds `D<n>` as one owner decision `Term <term> = <meaning> (all runs)`; or no run folder of that date is here and the row, cell for cell, is not in `GLOSSARY.md` as committed at git `HEAD` (always so in a folder project, which has no git) |
 
 `check_contracts.py` adds: both glossary files exist (`GLOSSARY-MISSING`) and parse
 (`GLOSSARY-FORMAT`); every project row with `Source` = `intake` equals an item of the ledger's
-intake `glossary` (`GLOSSARY-UNAGREED`); a project row with `Source` = `run <run-folder> D<n>`
-gets the GLOSSARY-UNAGREED test when that run folder exists, and a WARN when it does not.
+intake `glossary` (`GLOSSARY-UNAGREED`); every project row with `Source` = `run <date> D<n>` gets
+the same project-row GLOSSARY-UNAGREED test, with the folders under `output_root` as the run
+folders.
 
 **Check file.** `--write-check` adds the lines `glossary: <abs path> <sha256>`,
-`run-glossary: <abs path> <sha256>` and `decisions: <abs path> <sha256>`, after `voice:`.
-`--verify` recomputes them, so a pass goes stale when a glossary or decision changes.
+`run-glossary: <abs path> <sha256>`, `decisions: <abs path> <sha256>` and
+`mode: <abs path> <sha256>`, after `voice:`; a file that is not there is recorded as `missing`.
+`--verify` recomputes them, so a pass goes stale when a glossary or decision changes, or when
+`MODE` appears or goes. The path is everything before the last space, so it may hold spaces.
 
 ACRONYM still applies, so every acronym is defined at its first use in each output: the reader of
 an output never sees the glossary. Common acronyms (PDF) are added to the project glossary once
@@ -645,9 +655,11 @@ and are still written out at first use.
 **What is enforced, and what is not.**
 
 - Enforced: every acronym token in measured text, the H1 and the `## ` headings is in a glossary;
-  every bracketed definition of a glossary acronym matches the agreed meaning; run rows, and
-  project rows from this run, cite an owner decision about that exact row; intake rows match the
-  ledger; a check file goes stale when the glossaries or decisions change.
+  every bracketed definition of a glossary acronym matches the agreed meaning; run rows cite an
+  owner decision about that exact row; project rows kept for all runs cite one in an attended run
+  of that date, or are unchanged since they were committed; no row comes from a run that holds
+  `MODE`; intake rows match the ledger (`check_contracts.py`); a check file goes stale when the
+  glossaries, decisions or `MODE` change.
 - Not enforced: words and phrases. A script cannot tell when "site" is used in a special sense, so
   those rest on the agent following §10.3. Not this is guidance only.
 - Not enforced: acronyms in `## Provided documentation`, `## Sources` and code blocks; tokens the
@@ -657,7 +669,15 @@ and are still written out at first use.
   (SPEC-project-manifest §5.5), nothing here needs an interactive terminal. What remains is a
   record: the project file's history is in git (repo projects only; a folder project has none),
   and each run's decisions sit in its gitignored run folder, which can be edited or deleted.
-- Not enforced: `mode: unattended` depends on the scheduled trigger writing it.
+- Not enforced: `MODE` depends on the scheduled trigger writing it, and an agent could delete it.
+  A check file written while `MODE` was there goes stale when it goes; one written after does not.
+- Not enforced: a project row whose run folder is gone is trusted once it is committed. A commit
+  is the owner's act; agents commit only when asked.
+- Not enforced (deferred, change review 2026-12-13): `check_output.py` does not compare `intake`
+  rows with the ledger or reject an empty ledger, and nothing rechecks the ledger's
+  `intake_sha256`, so an agent that edits the ledger and the glossary together is not caught.
+- Not enforced (deferred, change review 2026-12-13): a token written with a look-alike letter from
+  another script (a Cyrillic `Ѕ` in `ЅOW`) is not found by the token pattern.
 - Not enforced (deferred): "no client or prospect names" in the project glossary. The safeguards
   are the default scope "this run only" and the agent's question. A names-list check like
   invariant 4's is a later task.
@@ -673,7 +693,7 @@ and are still written out at first use.
 | `templates/AGENTS.md.tmpl` | `## Glossary` section (§10.3); file-map rows for `GLOSSARY.md` and for `_TEMPLATE/` (now listing `GLOSSARY.md`) |
 | `templates/CLAUDE.md.tmpl`, `step.md.tmpl`, `SKILL.md.tmpl` | Pointers (§10.3) |
 | `templates/run-DECISIONS.md.tmpl` | IDs written `D1`, `D2`, …; `Decided by` is `owner` for owner decisions; the term Decision format |
-| `templates/run-STATE.md.tmpl` | The optional `mode: unattended` line |
+| `templates/run-STATE.md.tmpl` | Points to the run's `MODE` file, which it never holds |
 | `templates/REWORK.md.tmpl` | Term fixes go to `GLOSSARY.md` |
 | `templates/VOICE.md` | `acronym_allowlist` seeded with `FAIL`, `PASS`, `WARN`, `TODO`; one line saying the list is for capitals that are not acronyms. Then reinstalled, and `check_output.py`'s embedded hash and floor updated |
 | `scripts/scaffold.py` | Validates `glossary` and intake acronyms (§10.2); renders both glossaries; refuses, naming the file and §10.2, when `--dir` holds `glossary.md` in any case. `GLOSSARY.md` is **not** a marker path, and the hook's marker list is unchanged |
@@ -689,7 +709,8 @@ only when their tools are updated, together with a backfilled glossary (a later 
 1. This section, design-reviewed (`review_gate.py`, stage `design`). Done 2026-12-06: 33 findings
    over three lenses, folded in above.
 2. Templates, `intake.md`, `VOICE.md`, and failing acceptance cases for each new rule.
-3. `scaffold.py`, `check_output.py` and `check_contracts.py` until the cases pass.
+3. `scaffold.py`, `check_output.py` and `check_contracts.py` until the cases pass. Steps 2–5 done
+   2026-12-12; `VOICE.md` reinstalled the same day.
 4. Existing tests and fixtures that change: `checks/fixtures/scaffold/*.json` gain glossary items
    for their prose acronyms; `checks/test_check_output.py`'s environment gains both glossary files
    and a ledger, with its sample acronyms in them; `checks/test_check_contracts.py` and
@@ -702,3 +723,10 @@ only when their tools are updated, together with a backfilled glossary (a later 
    including `planting seeds (the SOW)` and `SOWs` cases; editing a glossary row makes `--verify`
    exit 1; the scaffolded project passes `check_contracts.py`; all ten existing suites pass after
    the step 4 updates.
+6. **Change review, 2026-12-13** (`review_gate.py`, stage `change`, lenses abuse, coherence and
+   enforceability; 21 findings). The owner chose four design changes, folded in above: a project
+   row's Source cites the run's date, never its folder name (§10.1); a row whose run folder is
+   gone passes only when it is committed, and an attended run of that date must otherwise back it
+   (§10.4); unattended runs are marked by a `MODE` file and add no row to either file (§10.3,
+   §10.4); agents ask only about terms an output will use, and the Asked table holds at most 50
+   rows (§10.1, §10.3). Two findings are deferred (§10.4, "Not enforced").

@@ -13,6 +13,8 @@ output `SPEC.md` may tighten these limits, never loosen them. New rules from any
 3. **Short paragraphs.** Three sentences at most.
 4. **Plain words.** Reading level at grade 9 or below. Use the word a reader would use.
 5. **Define every acronym** at first use, with no exceptions: `Field Service Management (FSM)`.
+   Use the agreed meaning: the run's `GLOSSARY.md` first, then the project's. `acronym_allowlist` below is only for words
+   written in capitals that are not acronyms, such as FAIL; it never holds an acronym.
 6. **No filler or jargon.** The banned list below fails the check.
 7. **Summary** of 100 words or fewer when the output has one.
 8. **Label guesses.** Internal outputs say "Assumption: …". Customer-facing outputs use
@@ -40,7 +42,7 @@ max_paragraph_sentences = 3
 max_grade = 9
 max_summary_words = 100
 max_cell_words = 25
-acronym_allowlist = []
+acronym_allowlist = ["FAIL", "PASS", "WARN", "TODO"]
 banned = [
   "leverage", "utilize", "robust", "seamless", "synergy", "cutting-edge", "game-changer",
   "delve", "in order to", "it is worth noting", "best-in-class", "going forward",

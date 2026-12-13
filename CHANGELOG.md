@@ -4,6 +4,76 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-13] — Scaffold v3: glossary change review
+
+The optional change review (`review_gate.py`, stage `change`, lenses abuse, coherence and
+enforceability) returned 21 findings on the uncommitted glossary build. The owner chose four design
+changes; the rest are fixed inside the design or deferred.
+
+### Changed
+- A project glossary row kept for all runs cites `run <YYYY-MM-DD> D<n>`, the date its run folder's
+  name starts with. The folder's name is never written into the committed file, because it may name
+  a client (§10.1).
+- GLOSSARY-UNAGREED checks every project row kept for all runs, not only rows from the run being
+  checked. An attended run folder of that date must hold the owner's decision. When no run folder
+  of that date is here, the row passes only if it is unchanged in `GLOSSARY.md` as committed at git
+  `HEAD`; a folder project has no git, so it fails. The old WARN for a missing run folder is gone.
+- An unattended run is marked by a `MODE` file the scheduled trigger writes, not by a `STATE.md`
+  line that every session rewrites. It adds no row to either glossary. Check files carry a `mode:`
+  hash line, so a pass goes stale when `MODE` appears or goes.
+- Agents ask only about terms an output will use, in every run. `## Asked, not agreed` holds at most
+  50 rows.
+- The fail loop in `step.md.tmpl` and `AGENTS.md.tmpl` never touches a glossary or `DECISIONS.md`.
+  The project glossary's preamble allows rows agreed at intake. `VOICE.md` item 5 points to the run
+  glossary first; reinstalled, and the embedded hash follows it.
+- `acronym_allowlist`: a shorter list in `VOICE.md` now tightens `check_output.py`, and
+  `check_contracts.py` falls back to the same floor when `VOICE.md` cannot be read. The spec's §5
+  block and §4.3 row show the seeded list.
+
+### Fixed
+- `check_output.py --verify` reads the hash as the last field, so a project path holding a space no
+  longer reports every line as changed.
+
+### Deferred
+- `check_output.py` comparing `intake` rows with the ledger, and rechecking the ledger's intake hash.
+- Catching acronyms written with a look-alike letter from another script.
+
+Tests: `test_scaffold.py` 125 cases, `test_check_output.py` 146, `test_check_contracts.py` 55.
+
+## [2026-12-12] — Scaffold v3: project glossary (build)
+
+### Added
+- `templates/GLOSSARY.md.tmpl` and `templates/run-GLOSSARY.md.tmpl`: the project glossary, one row
+  per intake item, and the empty run-only glossary with its *Asked, not agreed* table (§10.1).
+- `templates/AGENTS.md.tmpl`: a `## Glossary` section holding the ask-never-infer term protocol, and
+  file-map rows for `GLOSSARY.md` and the run template's glossary (§10.3).
+- `intake.md`: Part 5, question 23 (the glossary), the rule to ask about every acronym in the owner's
+  answers, the copy path for an existing glossary file, and the glossary rows in the summary.
+- `check_output.py` 1.1.0: the six rules GLOSSARY-MISSING, -FORMAT, -CONFLICT, -UNKNOWN, -MISMATCH and
+  -UNAGREED (§10.4). Acronym tokens drop a plural or possessive suffix (`SOWs` counts as `SOW`).
+  `--write-check` adds `glossary:`, `run-glossary:` and `decisions:` hash lines, so editing a row or a
+  decision makes `--verify` exit 1.
+- `check_contracts.py` 1.1.0: the `## Glossary` section and `GLOSSARY.md` row in `AGENTS.md`,
+  `GLOSSARY.md` named in `CLAUDE.md`, both glossary files present and well formed, intake rows equal
+  to the ledger's intake, and rows kept for all runs backed by that run's owner decision.
+- `scaffold.py` 1.1.0: an optional `glossary` (up to 100 items) validated per §10.2; an intake whose
+  prose holds an acronym that is not a glossary term is refused, naming the token and field;
+  capitals inside file names are skipped. Renders both glossaries and refuses unless they pass
+  §10.1. Refuses a folder holding `glossary.md` in any case, naming the file and §10.2.
+
+### Changed
+- `VOICE.md`: `acronym_allowlist` seeded with `FAIL`, `PASS`, `WARN` and `TODO`, and one line saying it
+  is only for capitals that are not acronyms. Reinstalled to `~/.claude/brand/VOICE.md`;
+  `check_output.py`'s embedded hash and floor follow it.
+- `CLAUDE.md.tmpl`, `step.md.tmpl`, `SKILL.md.tmpl`, `run-DECISIONS.md.tmpl`, `run-STATE.md.tmpl`,
+  `REWORK.md.tmpl`: pointers to the glossaries, `D1` decision IDs and the term Decision format, the
+  `mode: unattended` line, and term fixes routed to `GLOSSARY.md`.
+- `skills/project-start/SKILL.md`: intake covers the glossary; the walk test asks what the agent
+  does on meeting an unknown term; later runs load both glossaries.
+- Tests: `test_scaffold.py` 125 cases, `test_check_output.py` 130, `test_check_contracts.py` 48 (one
+  keeps the shared glossary block identical in both tools). The repeatable fixture gains a glossary.
+  All ten suites pass.
+
 ## [2026-12-06] — Scaffold spec v3: project glossary (design)
 
 ### Added

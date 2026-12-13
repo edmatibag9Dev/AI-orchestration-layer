@@ -1,17 +1,343 @@
 #!/usr/bin/env python3
-# check_contracts.py — skills/project-start/scripts, version 1.0.0
+# check_contracts.py — skills/project-start/scripts, version 1.1.0
 """check_contracts.py — check a scaffolded project against its file contracts.
 
 SPEC-project-scaffold §4.4. Standard library only.
 Usage: python3 check_contracts.py <project>
 """
+import datetime
 import hashlib
-import io
+import json
 import os
 import re
 import subprocess
 import sys
 import tomllib
+
+VOICE_PATH = os.path.expanduser("~/.claude/brand/VOICE.md")
+# Mirrors acronym_allowlist in check_output.py DEFAULT_LIMITS and the canonical VOICE.md.
+ALLOWLIST_FLOOR = ("FAIL", "PASS", "WARN", "TODO")
+
+
+# ── glossary (shared block) ─────────────────────────────────────────────────────────────
+# SPEC-project-scaffold §10.1 and §10.4. This block is identical in check_output.py and
+# check_contracts.py (each tool is a single byte-copied file); checks/test_check_contracts.py
+# keeps the two copies equal. Edit both or neither.
+GLOSSARY_TOKEN_RE = re.compile(r"\b([A-Z]{2,6})(?:s|'s|’s)?\b")
+GLOSSARY_ACRONYM_RE = re.compile(r"[A-Z]{2,6}\Z")
+GLOSSARY_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9 '’-]{0,39}\Z")
+GLOSSARY_DECISION_RE = re.compile(r"D[1-9][0-9]*\Z")
+GLOSSARY_RUN_SOURCE_RE = re.compile(r"run (\d{4}-\d{2}-\d{2}) (D[1-9][0-9]*)\Z")
+GLOSSARY_HTML_RE = re.compile(r"<\s*/?\s*[A-Za-z!]")
+GLOSSARY_TERMS_HEADER = ["Term", "Meaning", "Not this", "Notes", "Added", "Source"]
+GLOSSARY_ASKED_HEADER = ["Term", "Where seen", "Asked"]
+GLOSSARY_MAX_ROWS = 300
+GLOSSARY_MAX_ASKED = 50
+
+
+def glossary_tokens(text):
+    """Acronym tokens in text, with a plural or possessive suffix dropped (SOWs, SOW's -> SOW)."""
+    return [m.group(1) for m in GLOSSARY_TOKEN_RE.finditer(text)]
+
+
+def glossary_norm(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def glossary_is_acronym(term):
+    return bool(GLOSSARY_ACRONYM_RE.fullmatch(term))
+
+
+def _glossary_table_cells(line):
+    return [c.strip() for c in line.strip()[1:-1].split("|")] if line.strip().endswith("|") else None
+
+
+def _glossary_cell_problems(text, html_ok=False):
+    problems = []
+    if "\t" in text:
+        problems.append("holds a tab")
+    for bad in ("{{", "`", "<!--", "@"):
+        if bad in text:
+            problems.append(f"holds {bad}")
+    if text.startswith(("#", ">")):
+        problems.append("starts with # or >")
+    if not html_ok and GLOSSARY_HTML_RE.search(text):
+        problems.append("holds HTML (only <br> between Not this items is allowed)")
+    return problems
+
+
+def parse_glossary(text, kind):
+    """Parse a glossary file. kind is "project" or "run".
+
+    Returns {"rows": [...], "asked": [...], "problems": [(line, message), ...]}. Each row is a dict
+    with term, meaning, not_this (list), notes, added, source and line. Rows are kept even when a
+    cell breaks a rule, so the other rules can still run.
+    """
+    lines = text.split("\n")
+    problems = []
+    want = ["Terms"] if kind == "project" else ["Terms", "Asked, not agreed"]
+    heads = [(i, line[3:].strip()) for i, line in enumerate(lines) if line.startswith("## ")]
+    if [h for _, h in heads] != want:
+        problems.append((heads[0][0] + 1 if heads else 1,
+                         "## headings must be exactly " + ", then ".join(want)))
+    sections = {}
+    for n, (i, head) in enumerate(heads):
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+        if head in want and head not in sections:
+            sections[head] = (i, lines[i + 1:end])
+    rows, asked = [], []
+    for head, header in (("Terms", GLOSSARY_TERMS_HEADER), ("Asked, not agreed", GLOSSARY_ASKED_HEADER)):
+        if head not in want or head not in sections:
+            continue
+        start, body = sections[head]
+        table, blocks, in_table = [], 0, False
+        for j, line in enumerate(body):
+            lineno = start + 2 + j
+            if line.strip().startswith("|"):
+                if not in_table:
+                    blocks += 1
+                    in_table = True
+                table.append((lineno, line))
+            elif line.strip():
+                problems.append((lineno, f"## {head} may hold only its table"))
+                in_table = False
+            else:
+                in_table = False
+        if blocks != 1:
+            problems.append((start + 1, f"## {head} must be followed by exactly one table"))
+        if not table:
+            continue
+        cells = _glossary_table_cells(table[0][1])
+        if cells != header:
+            problems.append((table[0][0], f"table header must be | {' | '.join(header)} |"))
+        sep = _glossary_table_cells(table[1][1]) if len(table) > 1 else None
+        if not sep or len(sep) != len(header) or not all(re.fullmatch(r":?-{3,}:?", c) for c in sep):
+            problems.append((table[1][0] if len(table) > 1 else table[0][0],
+                             "the header must be followed by a |---| row"))
+        for lineno, line in table[2:]:
+            cells = _glossary_table_cells(line)
+            if cells is None or len(cells) != len(header):
+                problems.append((lineno, f"row must have {len(header)} cells"))
+                continue
+            for col, cell in zip(header, cells):
+                for p in _glossary_cell_problems(cell, html_ok=(col == "Not this")):
+                    problems.append((lineno, f"{col} {p}"))
+            term = cells[0]
+            if not term:
+                problems.append((lineno, "Term is empty"))
+            elif not (glossary_is_acronym(term) or GLOSSARY_WORD_RE.fullmatch(term)):
+                problems.append((lineno, f"Term {term!r} is not an acronym of 2-6 capitals or a word or phrase"))
+            if head == "Asked, not agreed":
+                asked.append({"term": term, "line": lineno})
+                continue
+            row = {"term": term, "meaning": cells[1], "not_this": [], "notes": cells[3],
+                   "added": cells[4], "source": cells[5], "line": lineno}
+            if not row["meaning"]:
+                problems.append((lineno, f"{term}: Meaning is empty"))
+            elif len(row["meaning"]) > 200:
+                problems.append((lineno, f"{term}: Meaning over 200 characters"))
+            elif glossary_is_acronym(term) and ("(" in row["meaning"] or ")" in row["meaning"]):
+                problems.append((lineno, f"{term}: an acronym's Meaning has no brackets; explanations go in Notes"))
+            if cells[2]:
+                items = cells[2].split("<br>")
+                if len(items) > 5:
+                    problems.append((lineno, f"{term}: Not this has more than 5 items"))
+                for item in items:
+                    item = item.strip()
+                    if not item.startswith("- ") or not item[2:].strip():
+                        problems.append((lineno, f"{term}: Not this items are written - a<br>- b"))
+                        continue
+                    if len(item[2:].strip()) > 60:
+                        problems.append((lineno, f"{term}: a Not this item is over 60 characters"))
+                    if GLOSSARY_HTML_RE.search(item):
+                        problems.append((lineno, f"{term}: Not this holds HTML other than <br>"))
+                    row["not_this"].append(item[2:].strip())
+            if len(row["notes"]) > 200:
+                problems.append((lineno, f"{term}: Notes over 200 characters"))
+            try:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["added"]):
+                    raise ValueError
+                datetime.date.fromisoformat(row["added"])
+            except ValueError:
+                problems.append((lineno, f"{term}: Added must be a YYYY-MM-DD date"))
+            source = row["source"]
+            if kind == "project":
+                m = GLOSSARY_RUN_SOURCE_RE.fullmatch(source)
+                if source != "intake" and not (m and glossary_run_date(m.group(1))):
+                    problems.append((lineno, f"{term}: Source must be intake or run <YYYY-MM-DD> D<n>"))
+            elif not GLOSSARY_DECISION_RE.fullmatch(source):
+                problems.append((lineno, f"{term}: Source must be D<n>"))
+            rows.append(row)
+        if head == "Terms" and len(table) - 2 > GLOSSARY_MAX_ROWS:
+            problems.append((start + 1, f"## Terms holds more than {GLOSSARY_MAX_ROWS} rows"))
+        if head == "Asked, not agreed" and len(table) - 2 > GLOSSARY_MAX_ASKED:
+            problems.append((start + 1, f"## Asked, not agreed holds more than {GLOSSARY_MAX_ASKED} rows;"
+                                        " ask only about terms an output will use"))
+    seen = {}
+    for row in rows:
+        key = row["term"].casefold()
+        if key in seen:
+            problems.append((row["line"], f"term {row['term']!r} is also on line {seen[key]}"))
+        else:
+            seen[key] = row["line"]
+    return {"rows": rows, "asked": asked, "problems": problems}
+
+
+def glossary_cross_problems(parsed, known_terms, allowlist):
+    """Rules that need both files: no term in the allowlist, and every capitals token in a Meaning
+    or Notes cell is itself a term in one of the two files."""
+    problems = []
+    for row in parsed["rows"]:
+        if row["term"] in allowlist:
+            problems.append((row["line"], f"term {row['term']!r} is in acronym_allowlist"))
+        for col in ("meaning", "notes"):
+            for tok in glossary_tokens(row[col]):
+                if tok not in allowlist and tok.casefold() not in known_terms:
+                    problems.append((row["line"], f"{row['term']}: {tok} in its {col.title()} is not a glossary term"))
+    return problems
+
+
+def parse_decisions(text):
+    """Map D<n> -> list of {"decision", "by", "line"} from a run's DECISIONS.md table."""
+    found = {}
+    for lineno, line in enumerate(text.split("\n"), 1):
+        cells = _glossary_table_cells(line) if line.strip().startswith("|") else None
+        if not cells or len(cells) < 5 or not GLOSSARY_DECISION_RE.fullmatch(cells[0]):
+            continue
+        found.setdefault(cells[0], []).append({"decision": glossary_norm(cells[2]),
+                                               "by": cells[4].strip(), "line": lineno})
+    return found
+
+
+def glossary_run_date(name):
+    """The YYYY-MM-DD a run folder's name starts with (2026-12-06-weekly -> 2026-12-06), or None."""
+    head = name[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head) or name[10:11] not in ("", "-"):
+        return None
+    try:
+        datetime.date.fromisoformat(head)
+    except ValueError:
+        return None
+    return head
+
+
+def glossary_run_unattended(run_dir):
+    """A run is unattended when its folder holds MODE, which the scheduled trigger writes (§10.3)."""
+    return os.path.lexists(os.path.join(str(run_dir), "MODE"))
+
+
+def glossary_runs(output_root, dates):
+    """The run folders under output_root whose names start with one of dates:
+    {name: {"decisions": parse_decisions(...), "unattended": bool}}."""
+    runs = {}
+    try:
+        names = sorted(os.listdir(str(output_root)))
+    except OSError:
+        return runs
+    for name in names:
+        folder = os.path.join(str(output_root), name)
+        if glossary_run_date(name) not in dates or not os.path.isdir(folder):
+            continue
+        try:
+            with open(os.path.join(folder, "DECISIONS.md"), "r") as f:
+                decisions = parse_decisions(f.read())
+        except (OSError, UnicodeError):
+            decisions = {}
+        runs[name] = {"decisions": decisions, "unattended": glossary_run_unattended(folder)}
+    return runs
+
+
+def glossary_row_key(row):
+    return (row["term"], row["meaning"], tuple(row["not_this"]), row["notes"], row["added"], row["source"])
+
+
+def glossary_committed_rows(project_dir):
+    """Row keys of the project GLOSSARY.md as committed at git HEAD; empty outside git (§10.4)."""
+    try:
+        r = subprocess.run(["git", "-C", str(project_dir), "show", "HEAD:./GLOSSARY.md"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if r.returncode != 0:
+        return set()
+    return {glossary_row_key(row) for row in parse_glossary(r.stdout, "project")["rows"]}
+
+
+def glossary_decision_ok(decisions, ident, term, meaning, scopes):
+    """Return None when D<n> is one owner decision agreeing this exact row, else why not."""
+    entries = decisions.get(ident, [])
+    if not entries:
+        return f"{ident} is not in DECISIONS.md"
+    if len(entries) > 1:
+        return f"{ident} appears {len(entries)} times in DECISIONS.md"
+    entry = entries[0]
+    if entry["by"] != "owner":
+        return f"{ident} Decided by is {entry['by']!r}, not owner"
+    wanted = [glossary_norm(f"Term {term} = {meaning} ({scope})") for scope in scopes]
+    if entry["decision"] not in wanted:
+        return f"{ident} Decision is not {wanted[0]!r}"
+    return None
+
+
+def glossary_run_unagreed(run_rows, decisions, unattended):
+    """GLOSSARY-UNAGREED for the run file's rows (§10.4). Returns [(row, message)]."""
+    out = []
+    counts = {}
+    for row in run_rows:
+        counts[row["source"]] = counts.get(row["source"], 0) + 1
+    for row in run_rows:
+        if not GLOSSARY_DECISION_RE.fullmatch(row["source"]):
+            continue
+        if unattended:
+            out.append((row, f"{row['term']}: an unattended run never adds a glossary row"))
+        elif counts[row["source"]] > 1:
+            out.append((row, f"{row['term']}: {row['source']} backs {counts[row['source']]} glossary rows"))
+        else:
+            why = glossary_decision_ok(decisions, row["source"], row["term"], row["meaning"],
+                                       ("this run", "this run, overrides project"))
+            if why:
+                out.append((row, f"{row['term']}: {why}"))
+    return out
+
+
+def glossary_project_unagreed(project_rows, runs, committed):
+    """GLOSSARY-UNAGREED for project rows kept for all runs (§10.4). runs is glossary_runs() for the
+    cited dates; committed() returns glossary_committed_rows(), and is called only when a cited date
+    has no run folder here. Returns [(row, message)]."""
+    out = []
+    counts = {}
+    for row in project_rows:
+        counts[row["source"]] = counts.get(row["source"], 0) + 1
+    committed_keys = None
+    for row in project_rows:
+        m = GLOSSARY_RUN_SOURCE_RE.fullmatch(row["source"])
+        if not m:
+            continue
+        date, ident = m.groups()
+        if counts[row["source"]] > 1:
+            out.append((row, f"{row['term']}: {row['source']} backs {counts[row['source']]} glossary rows"))
+            continue
+        folders = [name for name in sorted(runs) if glossary_run_date(name) == date]
+        if not folders:
+            if committed_keys is None:
+                committed_keys = committed()
+            if glossary_row_key(row) not in committed_keys:
+                out.append((row, f"{row['term']}: no run folder dated {date} is here, and this row is not"
+                                 " in the committed GLOSSARY.md"))
+            continue
+        whys = []
+        for name in folders:
+            if runs[name]["unattended"]:
+                whys.append(f"{name} is unattended, and an unattended run never adds a glossary row")
+                continue
+            why = glossary_decision_ok(runs[name]["decisions"], ident, row["term"], row["meaning"], ("all runs",))
+            if why is None:
+                break
+            whys.append(f"{name}: {why}")
+        else:
+            out.append((row, f"{row['term']}: " + "; ".join(whys)))
+    return out
+# ── end of glossary (shared block) ──────────────────────────────────────────────────────
 
 
 def sha256_file(path):
@@ -42,6 +368,7 @@ class Checker:
         self.check_agents()
         self.check_claude()
         self.check_project_toml()
+        self.check_glossaries(ledger)
         self.check_skills()
         self.check_output_specs(ledger)
         self.check_no_mustache(ledger)
@@ -57,7 +384,7 @@ class Checker:
             return None
         try:
             with open(lp, "r") as f:
-                return __import__("json").load(f)
+                return json.load(f)
         except Exception:
             print(f"ERROR: {lp} is not valid JSON", file=sys.stderr)
             sys.exit(2)
@@ -91,6 +418,7 @@ class Checker:
             "Scope gate",
             "Staging",
             "Source documents",
+            "Glossary",
         ]
         headings = []
         for line in lines:
@@ -109,6 +437,8 @@ class Checker:
                 self.fail("AGENTS", "AGENTS.md", f"missing or out-of-order section: {req}")
         if not re.search(r"^\|\s*`project\.toml`\s*\|", text, re.M):
             self.fail("AGENTS", "AGENTS.md", "no file-map row for project.toml")
+        if not re.search(r"^\|\s*`GLOSSARY\.md`\s*\|", text, re.M):
+            self.fail("AGENTS", "AGENTS.md", "no file-map row for GLOSSARY.md")
 
     # ── CLAUDE.md ──────────────────────────────────────────────────────
     def check_claude(self):
@@ -122,6 +452,8 @@ class Checker:
             self.fail("CLAUDE", "CLAUDE.md", f"has {len(lines)} lines, max 40")
         if "AGENTS.md" not in text:
             self.fail("CLAUDE", "CLAUDE.md", "does not mention AGENTS.md")
+        if "GLOSSARY.md" not in text:
+            self.fail("CLAUDE", "CLAUDE.md", "does not mention GLOSSARY.md")
         if "## Connectors" not in text:
             self.fail("CLAUDE", "CLAUDE.md", "missing ## Connectors heading")
         if self._has_bare_at(text):
@@ -160,6 +492,71 @@ class Checker:
         pp = os.path.join(self.project, "project.toml")
         if not os.path.isfile(pp):
             self.fail("PROJECT", "project.toml", "project.toml is missing")
+
+    # ── glossaries (§4.4, §10.4) ──────────────────────────────────────
+    @staticmethod
+    def _allowlist():
+        """acronym_allowlist from the installed VOICE.md, as check_output.py reads it: the floor when
+        the file cannot be read, and only a subset of the floor (a shorter list tightens)."""
+        floor = set(ALLOWLIST_FLOOR)
+        try:
+            with open(VOICE_PATH, "r") as f:
+                m = re.search(r"```toml\n(.*?)```", f.read(), re.S)
+            value = tomllib.loads(m.group(1)).get("acronym_allowlist") if m else None
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+            return floor
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            return floor
+        return set(value) if set(value) <= floor else floor
+
+    def _read(self, rel):
+        path = os.path.join(self.project, rel)
+        if not os.path.isfile(path):
+            return None
+        with open(path, "r") as f:
+            return f.read()
+
+    def check_glossaries(self, ledger):
+        intake = (ledger or {}).get("intake", {}) if isinstance(ledger, dict) else {}
+        output_root = intake.get("output_root")
+        files = {"project": "GLOSSARY.md"}
+        if output_root:
+            files["run"] = output_root + "_TEMPLATE/GLOSSARY.md"
+        parsed = {}
+        for kind, rel in files.items():
+            text = self._read(rel)
+            if text is None:
+                self.fail("GLOSSARY-MISSING", rel, "glossary file is missing")
+                parsed[kind] = {"rows": [], "asked": [], "problems": []}
+            else:
+                parsed[kind] = parse_glossary(text, kind)
+        allowlist = self._allowlist()
+        known = {r["term"].casefold() for g in parsed.values() for r in g["rows"]}
+        for kind, rel in files.items():
+            for line, msg in parsed[kind]["problems"] + glossary_cross_problems(parsed[kind], known, allowlist):
+                self.fail("GLOSSARY-FORMAT", f"{rel}:{line}", msg)
+
+        # intake rows equal an item of the ledger's intake glossary
+        agreed = set()
+        for item in intake.get("glossary", []) if isinstance(intake.get("glossary", []), list) else []:
+            if isinstance(item, dict):
+                agreed.add((str(item.get("term", "")).strip(), str(item.get("meaning", "")).strip(),
+                            tuple(str(x).strip() for x in item.get("not_this", []) or []),
+                            str(item.get("notes", "")).strip()))
+        project_rows = parsed["project"]["rows"]
+        for row in project_rows:
+            if row["source"] == "intake":
+                key = (row["term"], row["meaning"], tuple(row["not_this"]), row["notes"])
+                if key not in agreed:
+                    self.fail("GLOSSARY-UNAGREED", f"GLOSSARY.md:{row['line']}",
+                              f"{row['term']}: Source is intake, but no intake glossary item in the ledger matches this row")
+
+        # rows kept for all runs: a run folder of that date holds the owner's decision, or the row is
+        # already committed (§10.4)
+        dates = {m.group(1) for r in project_rows if (m := GLOSSARY_RUN_SOURCE_RE.fullmatch(r["source"]))}
+        runs = glossary_runs(os.path.join(self.project, output_root), dates) if output_root else {}
+        for row, msg in glossary_project_unagreed(project_rows, runs, lambda: glossary_committed_rows(self.project)):
+            self.fail("GLOSSARY-UNAGREED", f"GLOSSARY.md:{row['line']}", msg)
 
     # ── skills and steps ──────────────────────────────────────────────
     def check_skills(self):

@@ -49,10 +49,31 @@ default shown and say so in the summary.
 | 21 | Does it have sibling projects whose work it must not do? Name them and their outputs. | `scope_gate` (empty if none) |
 | 22 | Where do source documents live, and are they kept out of git? | `sources_not_committed` |
 
+## Part 5 — terms
+
+| # | Question | JSON field | Default |
+|---|---|---|---|
+| 23 | Which acronyms and terms will this project use? For each: what does it mean, and what must it never be read as? | `glossary[]` (`term`, `meaning`, `not_this[]`, `notes`) | `[]` |
+
+- **Ask about every acronym** in the owner's earlier answers that is not in `acronym_allowlist`
+  (`templates/VOICE.md`, installed as `~/.claude/brand/VOICE.md`). Never offer a meaning as settled: label your reading a guess and
+  ask. If the owner does not want to define one, reword that earlier answer without it, with
+  their OK. The scaffold refuses an intake whose prose holds an acronym that is not a glossary term.
+- **One item per term.** `term`: an acronym of 2–6 capitals, or a word or phrase. `meaning`: for an
+  acronym, its expansion exactly as an output must write it (`Statement of Work`), with no brackets;
+  explanations go in `notes`. `not_this`: up to 5 short readings it must never have. Terms are
+  unique, ignoring case. At most 100 items.
+- **Copy from elsewhere.** The owner may name another project's glossary, or a glossary file of
+  their own already in the new folder (`glossary.md` in any letter case). Read it and ask about each
+  row; only rows the owner says yes to go into `glossary[]`. Ask the owner to rename a file already
+  in the folder (offer `GLOSSARY.owner-draft.md`): the scaffold refuses while it is there.
+- No client or prospect names: the project glossary is committed. A meaning tied to one client is
+  added later, in that run's own glossary.
+
 `created` is today's date, written once by the agent. The scaffold never reads the clock.
 
 ## Then
 
-Show the owner a ten-line summary of the answers. On their OK, run
+Show the owner a ten-line summary of the answers, then every glossary row in full. On their OK, run
 `scaffold.py --answers intake.json --dir <project> --dry-run`, show the file list, and run it for
 real only after a second OK.
