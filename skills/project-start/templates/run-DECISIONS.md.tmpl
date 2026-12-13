@@ -1,7 +1,10 @@
 # DECISIONS — <run name>
 
-One row per decision the owner made. Never edit a past row; a reversal is a new row that names the
-old ID.
+One row per decision the owner made. IDs are `D1`, `D2`, … in order. `Decided by` is `owner` for the
+owner's decisions. Never edit a past row; a reversal is a new row that names the old ID.
+
+A term the owner agreed is one row whose Decision reads exactly `Term <term> = <meaning> (<scope>)`.
+The scope is `this run`, `all runs`, or `this run, overrides project` (`AGENTS.md` › *Glossary*).
 
 | ID | Date | Decision | Why | Decided by |
 |---|---|---|---|---|

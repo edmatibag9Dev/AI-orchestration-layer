@@ -8,7 +8,7 @@
   "design_line": "gather notes, draft the report from its template, check it, render it.",
   "unit_of_work": "One week's report.",
   "same_every_run": "The report sections and the writing rules.",
-  "new_each_run": "That week's notes.",
+  "new_each_run": "That week's notes and KPI figures.",
   "skill": {
     "name": "weekly-report",
     "triggers": [
@@ -110,5 +110,24 @@
     "Never commit names of clients."
   ],
   "scope_gate": "",
-  "sources_not_committed": "Source notes stay in each run's inputs/ folder, which is gitignored."
+  "sources_not_committed": "Source notes stay in each run's inputs/ folder, which is gitignored.",
+  "glossary": [
+    {
+      "term": "KPI",
+      "meaning": "Key Performance Indicator",
+      "not_this": [
+        "a sales target"
+      ],
+      "notes": ""
+    },
+    {
+      "term": "SOW",
+      "meaning": "Statement of Work",
+      "not_this": [
+        "planting seeds",
+        "to introduce an item"
+      ],
+      "notes": "The signed scope of one piece of work."
+    }
+  ]
 }

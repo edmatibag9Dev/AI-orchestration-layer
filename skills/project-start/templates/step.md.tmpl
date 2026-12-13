@@ -4,7 +4,7 @@
 > Paths are written from the project root.
 >
 > - **Reads (this run):** {{reads_run_md}}
-> - **Reads (every run):** {{reads_every_md}}
+> - **Reads (every run):** `GLOSSARY.md`, `<run>/GLOSSARY.md`{{#reads_every_md_list}}, {{reads_every_md_list}}{{/reads_every_md_list}}
 > - **Do NOT load:** {{do_not_load_md}}
 > - **Writes:** {{writes_md}}
 > - **Check:** {{check}} Run `python3 skills/{{skill.name}}/{{check_file}} <run>`.{{#step_outputs}} Then `{{check_cmd}}`.{{/step_outputs}}
@@ -13,6 +13,6 @@
 
 1. If an input in *Reads (this run)* is missing or empty, stop and say which.
 2. {{job}}
-3. Run the check. On FAIL, revise what this step wrote (never a `SPEC.md`), up to 2 times; then show
-   the owner the remaining FAIL lines.
+3. Run the check. On FAIL, revise what this step wrote (never a `SPEC.md`, a glossary or
+   `DECISIONS.md`), up to 2 times; then show the owner the remaining FAIL lines.
 4. Update `STATE.md`: what passed, and the next step.

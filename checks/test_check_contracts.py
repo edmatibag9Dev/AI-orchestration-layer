@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Acceptance test for skills/project-start/scripts/check_contracts.py (SPEC-project-scaffold §4.4).
+"""Acceptance test for skills/project-start/scripts/check_contracts.py (SPEC-project-scaffold §4.4, §10.4).
 
 Scaffolds the two fixture projects with scaffold.py, checks that a fresh project passes, then breaks
 one contract per case. Prints one line per failed case, then `N/M cases passed`. Exit 0 only when
@@ -112,6 +112,12 @@ def main():
         a.write_text("\n".join(l for l in a.read_text().splitlines() if not l.startswith("| `project.toml`")) + "\n")
         expect("AGENTS.md without project.toml row → FAIL", p, 1, needle="project.toml")
 
+        p = fresh(); edit(p / "AGENTS.md", "## Glossary", "## Terms we use")
+        expect("AGENTS.md without ## Glossary → FAIL", p, 1, needle="Glossary")
+        p = fresh(); a = p / "AGENTS.md"
+        a.write_text("\n".join(l for l in a.read_text().splitlines() if not l.startswith("| `GLOSSARY.md`")) + "\n")
+        expect("AGENTS.md without GLOSSARY.md row → FAIL", p, 1, needle="GLOSSARY.md")
+
         # CLAUDE.md
         p = fresh(); c = p / "CLAUDE.md"; c.write_text(c.read_text() + "\n".join(["- filler"] * 40) + "\n")
         expect("CLAUDE.md over 40 lines → FAIL", p, 1, needle="CLAUDE.md")
@@ -124,6 +130,58 @@ def main():
         expect("CLAUDE.md without ## Connectors → FAIL", p, 1, needle="Connectors")
         p = fresh(); c = p / "CLAUDE.md"; c.write_text(c.read_text().replace("AGENTS.md", "the guide"))
         expect("CLAUDE.md not naming AGENTS.md → FAIL", p, 1, needle="AGENTS.md")
+
+        p = fresh(); c = p / "CLAUDE.md"; c.write_text(c.read_text().replace("GLOSSARY.md", "the glossary"))
+        expect("CLAUDE.md not naming GLOSSARY.md → FAIL", p, 1, needle="GLOSSARY.md")
+
+        # glossaries (§10.4)
+        p = fresh(); (p / "GLOSSARY.md").unlink()
+        expect("missing GLOSSARY.md → FAIL GLOSSARY-MISSING", p, 1, needle="GLOSSARY-MISSING")
+        p = fresh(); (p / "deliverables/_TEMPLATE/GLOSSARY.md").unlink()
+        expect("missing _TEMPLATE/GLOSSARY.md → FAIL GLOSSARY-MISSING", p, 1, needle="_TEMPLATE/GLOSSARY.md")
+        p = fresh(); edit(p / "GLOSSARY.md", "## Terms\n\n", "## Terms\n\nSome words.\n\n")
+        expect("prose under ## Terms → FAIL GLOSSARY-FORMAT", p, 1, needle="GLOSSARY-FORMAT")
+        p = fresh(); t = p / "deliverables/_TEMPLATE/GLOSSARY.md"; t.write_text(t.read_text().split("\n## Asked")[0] + "\n")
+        expect("run template without Asked, not agreed → FAIL GLOSSARY-FORMAT", p, 1, needle="_TEMPLATE/GLOSSARY.md")
+        p = fresh(); edit(p / "GLOSSARY.md", "| KPI | Key Performance Indicator |", "| KPI | Key Performance Index |")
+        expect("intake row edited in place → FAIL GLOSSARY-UNAGREED", p, 1, needle="GLOSSARY-UNAGREED")
+        p = fresh(); g = p / "GLOSSARY.md"
+        g.write_text(g.read_text() + "| site | A work location |  |  | 2026-12-05 | intake |\n")
+        expect("row claiming intake that the ledger lacks → FAIL GLOSSARY-UNAGREED", p, 1, needle="site")
+        p = fresh(); g = p / "GLOSSARY.md"
+        g.write_text(g.read_text() + "| site | A work location for the PMO |  |  | 2026-12-05 | intake |\n")
+        expect("capitals in a Meaning that are not a term → FAIL GLOSSARY-FORMAT", p, 1, needle="PMO")
+
+        # rows kept for all runs (one-off fixture: no step stubs, so run folders are allowed)
+        kept = "| site | A work location |  |  | 2026-12-06 | run 2026-12-06 D1 |\n"
+        o = fresh("intake-oneoff.json"); (o / "GLOSSARY.md").write_text((o / "GLOSSARY.md").read_text() + kept)
+        code, out = check(o)
+        case("project GLOSSARY.md grown past its ledger hash is not reported",
+             not any("hash" in l for l in out.splitlines()), out[-400:])
+        case("row whose run date has no folder here and is not committed → FAIL GLOSSARY-UNAGREED",
+             code == 1 and any("GLOSSARY-UNAGREED" in l and "committed" in l for l in levels(out, "FAIL")), out[-400:])
+        g = ["git", "-C", str(o), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        gitted = all(subprocess.run(c, capture_output=True).returncode == 0 for c in (
+            ["git", "-C", str(o), "init", "-q"], g + ["add", "GLOSSARY.md"], g + ["commit", "-q", "-m", "glossary"]))
+        code, out = check(o)
+        case("row whose run date has no folder here but is committed passes",
+             gitted and code == 0 and not levels(out, "FAIL"), out[-400:])
+        run = o / "work/2026-12-06-first"; shutil.copytree(o / "work/_TEMPLATE", run)
+        dec = run / "DECISIONS.md"
+        owner_all = "| D1 | 2026-12-06 | Term site = A work location (all runs) | Asked in chat | owner |\n"
+        dec.write_text(dec.read_text() + owner_all)
+        code, out = check(o)
+        case("row backed by its run's owner decision passes", code == 0 and not levels(out, "WARN"), out[-400:])
+        dec.write_text(dec.read_text().replace("(all runs)", "(this run)"))
+        expect("row whose run decision is for this run only → FAIL GLOSSARY-UNAGREED", o, 1, needle="GLOSSARY-UNAGREED")
+        dec.write_text(dec.read_text().replace("(this run) | Asked in chat | owner", "(all runs) | Asked in chat | agent"))
+        expect("row whose run decision is not the owner's → FAIL GLOSSARY-UNAGREED", o, 1, needle="owner")
+        dec.write_text(dec.read_text().replace("| agent |", "| owner |"))
+        (run / "MODE").write_text("unattended\n")
+        expect("row kept for all runs in an unattended run → FAIL GLOSSARY-UNAGREED", o, 1, needle="unattended")
+        o2 = fresh("intake-oneoff.json")
+        (o2 / "GLOSSARY.md").write_text((o2 / "GLOSSARY.md").read_text() + kept.replace("run 2026-12-06 D1", "run 2026-12-06-first D1"))
+        expect("Source naming the run folder → FAIL GLOSSARY-FORMAT", o2, 1, needle="run <YYYY-MM-DD> D<n>")
 
         # skills and steps
         sk = "skills/weekly-report"
@@ -184,6 +242,35 @@ def main():
         p = fresh(); (p / ".scaffold-ledger.json").write_text("{broken")
         code, out = check(p)
         case("unreadable ledger exits 2", code == 2, out[-200:])
+
+    # the glossary block is shared: the two byte-copied tools must hold the same code
+    def block(path):
+        text = path.read_text()
+        start = text.find("# ── glossary (shared block)")
+        end = text.find("# ── end of glossary (shared block)")
+        return text[start:end] if start >= 0 and end > start else None
+    b1, b2 = block(SCRIPTS / "check_output.py"), block(SCRIPTS / "check_contracts.py")
+    case("glossary shared block is identical in check_output.py and check_contracts.py", b1 and b1 == b2)
+
+    # the allowlist: same floor as check_output.py, used when VOICE cannot be read, only ever tightened
+    import importlib.util
+    def load(path, name):
+        s = importlib.util.spec_from_file_location(name, path)
+        m = importlib.util.module_from_spec(s)
+        s.loader.exec_module(m)
+        return m
+    co, cc = load(SCRIPTS / "check_output.py", "co_mirror"), load(CHECK, "cc_mirror")
+    case("ALLOWLIST_FLOOR mirrors check_output.py DEFAULT_LIMITS",
+         list(cc.ALLOWLIST_FLOOR) == co.DEFAULT_LIMITS["acronym_allowlist"])
+    with tempfile.TemporaryDirectory() as td:
+        cc.VOICE_PATH = str(Path(td) / "no-such-VOICE.md")
+        case("unreadable VOICE → the floor, not an empty allowlist", cc.Checker._allowlist() == set(cc.ALLOWLIST_FLOOR))
+        v = Path(td) / "VOICE.md"
+        cc.VOICE_PATH = str(v)
+        v.write_text('```toml\nacronym_allowlist = ["FAIL", "PASS"]\n```\n')
+        case("a shorter VOICE allowlist tightens", cc.Checker._allowlist() == {"FAIL", "PASS"})
+        v.write_text('```toml\nacronym_allowlist = ["FAIL", "QA"]\n```\n')
+        case("a VOICE allowlist that adds a token → the floor", cc.Checker._allowlist() == set(cc.ALLOWLIST_FLOOR))
 
     failed = [r for r in results if not r[1]]
     for name, _, why in failed:

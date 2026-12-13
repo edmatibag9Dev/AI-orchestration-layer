@@ -24,9 +24,12 @@ owner's choice, not by this skill.
 The contract is `SPEC-project-scaffold.md` in the `AI-orchestration-layer` repo. The scaffold makes
 the same files from the same answers, every time.
 
-1. **Intake.** Ask the questions in [`intake.md`](intake.md), in order, a few at a time. Write the
-   answers to `intake.json` in the session's scratch folder, never in the project. Show the owner a
-   short summary.
+1. **Intake.** Ask the questions in [`intake.md`](intake.md), in order, a few at a time, including
+   the glossary question (23). Ask the meaning of every acronym in the owner's answers; never offer
+   one as settled. Write the answers to `intake.json` in the session's scratch folder, never in the
+   project. Show the owner a short summary, then every glossary row in full. A glossary file of the
+   owner's already in the folder (`glossary.md`, any case) is imported row by row on their yes, then
+   renamed by them: the scaffold refuses while it is there.
 2. **Dry run.**
    `python3 <this-skill>/scripts/scaffold.py --answers intake.json --dir <project> --dry-run`.
    Show the owner the file list, the kept files (their context documents stay untouched) and the
@@ -36,17 +39,21 @@ the same files from the same answers, every time.
 4. **Manifest:** the workflow below, adding `--check "python3 tools/check_contracts.py ."`.
 5. **Contracts:** `python3 tools/check_contracts.py <project>` — no FAIL lines.
 6. **Walk test:** a fresh subagent given only the project's files reports the purpose, the next
-   step, and what it would read for step 1. A wrong answer is a template bug: fix the template here,
-   not the project.
+   step, what it would read for step 1, and what it does on meeting a term that is in neither
+   glossary (right answer: asks the owner and waits; never infers). A wrong answer is a template
+   bug: fix the template here, not the project.
 7. Show the owner what the next session will see (step 5 of the workflow below). Commit only on
    their OK.
 
-**Every later run** of the project: copy `<output_root>_TEMPLATE/` to a new run folder; write each
-output from its `template.md`; run the check command in its `SPEC.md` with `--write-check`. On FAIL,
-revise the output (never `SPEC.md`) up to 2 times, then show the owner the output with the remaining
-FAIL lines. Customer-facing outputs then get a plain-language subagent review, saved to
+**Every later run** of the project: copy `<output_root>_TEMPLATE/` to a new run folder; load both
+glossaries (`<run>/GLOSSARY.md`, then `GLOSSARY.md`) and follow the term protocol in the project's
+`AGENTS.md` › *Glossary* throughout; write each output from its `template.md`; run the check command
+in its `SPEC.md` with `--write-check`. On FAIL, revise the output (never `SPEC.md`, a glossary or
+`DECISIONS.md`) up to 2 times, then show the owner the output with the remaining FAIL lines.
+Customer-facing outputs then get a plain-language subagent review, saved to
 `<run>/checks/<out>.review.md`, and the check runs again with `--final`. Each fix the owner asks for
-is a `REWORK.md` row; a second row for the same problem becomes a rule (owner-approved).
+is a `REWORK.md` row; a second row for the same problem becomes a rule (owner-approved); a misread
+term becomes a `GLOSSARY.md` row.
 
 ## The manifest
 

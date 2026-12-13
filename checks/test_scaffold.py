@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Acceptance test for skills/project-start/scripts/scaffold.py (SPEC-project-scaffold §2-§4.1).
+"""Acceptance test for skills/project-start/scripts/scaffold.py (SPEC-project-scaffold §2-§4.1, §10.2).
 
 Runs the scaffold on throwaway folders and prints one line per failed case, then `N/M cases passed`.
 Exit 0 only when every case passes. Standard library only.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -20,14 +21,19 @@ SCAFFOLD = REPO / "skills/project-start/scripts/scaffold.py"
 TEMPLATES = REPO / "skills/project-start/templates"
 FIX = REPO / "checks/fixtures/scaffold"
 REP = json.loads((FIX / "intake-repeatable.json").read_text())
+_spec = importlib.util.spec_from_file_location("glossary_rules", REPO / "skills/project-start/scripts/check_output.py")
+LIB = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(LIB)
 ONE = json.loads((FIX / "intake-oneoff.json").read_text())
 
 EXPECTED_REPEATABLE = sorted("""
 .gitignore
 AGENTS.md
 CLAUDE.md
+GLOSSARY.md
 REWORK.md
 deliverables/_TEMPLATE/DECISIONS.md
+deliverables/_TEMPLATE/GLOSSARY.md
 deliverables/_TEMPLATE/INDEX.md
 deliverables/_TEMPLATE/SOURCES.md
 deliverables/_TEMPLATE/STATE.md
@@ -53,6 +59,7 @@ EXPECTED_ONEOFF = sorted("""
 .gitignore
 AGENTS.md
 CLAUDE.md
+GLOSSARY.md
 REWORK.md
 output-specs/comparison/SPEC.md
 output-specs/comparison/example.md
@@ -61,6 +68,7 @@ tools/check_contracts.py
 tools/check_output.py
 tools/render_docx.py
 work/_TEMPLATE/DECISIONS.md
+work/_TEMPLATE/GLOSSARY.md
 work/_TEMPLATE/INDEX.md
 work/_TEMPLATE/SOURCES.md
 work/_TEMPLATE/STATE.md
@@ -189,10 +197,17 @@ def main():
         case("AGENTS.md first line", ag.splitlines()[0] == "# AGENTS.md — guide for AI agents working in this repo")
         heads = re.findall(r"^## (.+)$", ag, re.M)
         want = ["What this repo is", "File map", "The data contract", "How it works", "How to extend",
-                "Privacy", "Verification gates", "Scope gate", "Staging", "Source documents"]
-        order_ok = len(heads) == 10 and all(h.lower().startswith(w.lower()) for h, w in zip(heads, want))
-        case("AGENTS.md has the 10 sections in order", order_ok, str(heads))
+                "Privacy", "Verification gates", "Scope gate", "Staging", "Source documents", "Glossary"]
+        order_ok = len(heads) == 11 and all(h.lower().startswith(w.lower()) for h, w in zip(heads, want))
+        case("AGENTS.md has the 11 sections in order", order_ok, str(heads))
         case("AGENTS.md file map has project.toml row", re.search(r"^\| `project.toml` \|", ag, re.M))
+        case("AGENTS.md file map has GLOSSARY.md row", re.search(r"^\| `GLOSSARY.md` \|", ag, re.M))
+        case("AGENTS.md _TEMPLATE row lists GLOSSARY.md", re.search(r"^\| `deliverables/_TEMPLATE/` \|.*`GLOSSARY.md`", ag, re.M))
+        gsec = ag[ag.index("## Glossary"):] if "## Glossary" in ag else ""
+        case("AGENTS.md Glossary section holds the term protocol",
+             all(w in gsec for w in ("**Load.**", "**Ask, then wait.**", "Term <term> = <meaning> (<scope>)",
+                                     "`run <YYYY-MM-DD> D<n>`", "`MODE` file", "Only terms an output will use count",
+                                     "Never touch terms to clear a FAIL")), gsec[:200])
         case("AGENTS.md lists both steps", "steps/01-gather.md" in ag and "steps/02-draft.md" in ag)
         case("AGENTS.md has no scope gate siblings text", "This project has no sibling projects." in ag)
 
@@ -201,6 +216,37 @@ def main():
         case("CLAUDE.md is at most 40 lines", len(cl.splitlines()) <= 40)
         case("CLAUDE.md has no @ import", not re.search(r"@[\w./~-]", cl))
         case("CLAUDE.md lists the connector", "**Google Drive:** read the week's notes" in cl)
+        case("CLAUDE.md has the terms line",
+             "- Terms — GLOSSARY.md; ask about any other term, never infer (AGENTS.md › Glossary). "
+             "Writing — ~/.claude/brand/VOICE.md. Looks — ~/.claude/brand/BRAND.md." in cl.splitlines())
+        case("CLAUDE.md keeps at most 5 rule lines", len([l for l in cl.split("## Connectors")[0].splitlines() if l.startswith("- ")]) <= 5)
+
+        # 9b. glossaries (§10.1, §10.2)
+        gl = (a / "GLOSSARY.md").read_text()
+        parsed = LIB.parse_glossary(gl, "project")
+        case("GLOSSARY.md passes §10.1", not parsed["problems"], str(parsed["problems"]))
+        case("GLOSSARY.md has one row per intake item, in order",
+             [r["term"] for r in parsed["rows"]] == ["KPI", "SOW"], str(parsed["rows"]))
+        sow = parsed["rows"][1] if len(parsed["rows"]) > 1 else {}
+        case("GLOSSARY.md row carries meaning, Not this, notes, Added and Source",
+             sow.get("meaning") == "Statement of Work" and sow.get("not_this") == ["planting seeds", "to introduce an item"]
+             and sow.get("notes") == "The signed scope of one piece of work." and sow.get("added") == "2026-12-05"
+             and sow.get("source") == "intake", str(sow))
+        case("GLOSSARY.md row text", "| SOW | Statement of Work | - planting seeds<br>- to introduce an item | "
+             "The signed scope of one piece of work. | 2026-12-05 | intake |" in gl.splitlines())
+        rg = LIB.parse_glossary((a / "deliverables/_TEMPLATE/GLOSSARY.md").read_text(), "run")
+        case("run glossary template passes §10.1 with no rows", not rg["problems"] and not rg["rows"] and not rg["asked"], str(rg))
+        case("step Reads (every run) lists both glossaries first",
+             "> - **Reads (every run):** `GLOSSARY.md`, `<run>/GLOSSARY.md`, `output-specs/report/SPEC.md`"
+             in (a / "skills/weekly-report/steps/01-gather.md").read_text())
+        case("SKILL.md router loads both glossaries before step 1",
+             "**Load the glossaries.** Before Step 1, read `deliverables/<run>/GLOSSARY.md`" in (a / "skills/weekly-report/SKILL.md").read_text())
+        case("DECISIONS template gives D1 IDs and the term format",
+             all(w in (a / "deliverables/_TEMPLATE/DECISIONS.md").read_text() for w in ("`D1`", "`owner`", "`Term <term> = <meaning> (<scope>)`")))
+        st = (a / "deliverables/_TEMPLATE/STATE.md").read_text()
+        case("STATE template points to the MODE file, and the run template holds none",
+             "`MODE` file" in st and not (a / "deliverables/_TEMPLATE/MODE").exists())
+        case("REWORK template sends term fixes to GLOSSARY.md", "Where is `GLOSSARY.md`" in (a / "REWORK.md").read_text())
 
         # 10. SPEC.md toml parses and carries the right values
         sp = (a / "output-specs/report/SPEC.md").read_text()
@@ -255,6 +301,8 @@ def main():
         oa = (o / "AGENTS.md").read_text() if (o / "AGENTS.md").exists() else ""
         case("one-off scope gate text", "Pricing negotiations belong to the procurement project" in oa)
         case("one-off CLAUDE.md says no connectors", "- None." in ((o / "CLAUDE.md").read_text() if (o / "CLAUDE.md").exists() else ""))
+        og = LIB.parse_glossary((o / "GLOSSARY.md").read_text(), "project") if (o / "GLOSSARY.md").exists() else {"problems": ["missing"], "rows": []}
+        case("intake with no glossary key gives an empty, valid GLOSSARY.md", not og["problems"] and og["rows"] == [], str(og))
 
         # 15. owner's context files are kept, untouched, and reported
         k = tmp / "kept"; k.mkdir()
@@ -274,6 +322,15 @@ def main():
             intake = write_intake(tmp, ONE, f"i-{marker}.json")
             code, out = run(["--answers", str(intake), "--dir", str(m), "--tools", str(tools), "--dry-run"])
             case(f"marker {marker} refused", code == 1 and tree(m) == before and marker in out, out[-200:])
+
+        # 16b. a glossary file of the owner's in the folder (any case) is refused, naming the file and §10.2
+        for gi, gname in enumerate(("Glossary.md", "GLOSSARY.md", "glossary.md")):
+            g = tmp / f"g-{gi}"; g.mkdir()
+            (g / gname).write_text("| SOW | Statement of Work |\n")
+            intake = write_intake(tmp, ONE, f"i-g-{g.name}.json")
+            code, out = run(["--answers", str(intake), "--dir", str(g), "--tools", str(tools), "--dry-run"])
+            case(f"folder holding {gname} refused with the §10.2 message",
+                 code == 1 and tree(g) == [gname] and gname in out and "§10.2" in out, out[-300:])
 
         # 17. a non-marker clash rolls back every moved file
         r = tmp / "rollback"; r.mkdir()
@@ -316,11 +373,51 @@ def main():
             "bad created": {**ONE, "created": "05/12/2026"},
             "step output unknown": {**REP, "steps": [{**REP["steps"][0], "outputs": ["nope"]}, REP["steps"][1]]},
         }
+        G = REP["glossary"]
+        kpi = G[0]
+        bad.update({
+            "undefined acronym in prose": {**ONE, "purpose": "Compares three vendors for the CRM decision."},
+            "undefined acronym in a step check": {**REP, "steps": [{**REP["steps"][0], "check": "Every input is in the SLA log."}, REP["steps"][1]]},
+            "undefined acronym in a glossary meaning": {**REP, "glossary": [kpi, {**G[1], "notes": "Signed by the PMO."}]},
+            "glossary not a list": {**ONE, "glossary": "SOW"},
+            "glossary item unknown key": {**REP, "glossary": [{**kpi, "colour": "red"}, G[1]]},
+            "glossary item missing notes": {**REP, "glossary": [{k: v for k, v in kpi.items() if k != "notes"}, G[1]]},
+            "glossary bad term": {**REP, "glossary": [{**kpi, "term": "K*PI"}, G[1]]},
+            "glossary duplicate term, other case": {**REP, "glossary": [kpi, G[1], {**kpi, "term": "kpi"}]},
+            "glossary acronym meaning with brackets": {**REP, "glossary": [{**kpi, "meaning": "Key Performance Indicator (a measure)"}, G[1]]},
+            "glossary empty meaning": {**REP, "glossary": [{**kpi, "meaning": " "}, G[1]]},
+            "glossary term in acronym_allowlist": {**REP, "glossary": [kpi, G[1], {**kpi, "term": "TODO", "meaning": "To do"}]},
+            "glossary Not this over 5 items": {**REP, "glossary": [{**kpi, "not_this": ["a"] * 6}, G[1]]},
+            "glossary Not this item over 60 characters": {**REP, "glossary": [{**kpi, "not_this": ["x" * 61]}, G[1]]},
+            "glossary | in a meaning": {**REP, "glossary": [{**kpi, "meaning": "Key | Indicator"}, G[1]]},
+            "glossary HTML in notes": {**REP, "glossary": [{**kpi, "notes": "<b>bold</b>"}, G[1]]},
+            "glossary over 100 items": {**ONE, "glossary": [{"term": f"term {i}", "meaning": "x", "not_this": [], "notes": ""} for i in range(101)]},
+        })
         for name, data in bad.items():
             v = tmp / ("v-" + re.sub(r"\W+", "-", name)); v.mkdir()
             intake = write_intake(tmp, data, f"bad-{v.name}.json")
             code, out = run(["--answers", str(intake), "--dir", str(v), "--tools", str(tools), "--dry-run"])
             case(f"invalid: {name}", code == 1 and tree(v) == [] and out.strip(), f"exit {code}: {out[-200:]}")
+
+        v = tmp / "v-prose-message"; v.mkdir()
+        intake = write_intake(tmp, {**ONE, "purpose": "Compares three vendors for the CRM decision."}, "bad-prose-message.json")
+        code, out = run(["--answers", str(intake), "--dir", str(v), "--tools", str(tools), "--dry-run"])
+        case("undefined prose acronym names the token and field",
+             'acronym "CRM" in intake.purpose is not in glossary' in out, out[-300:])
+
+        # 19b. accepted: capitals only inside file names, allowlisted capitals, a glossary over 20 items
+        good = {
+            "capitals only in file names": {**ONE, "purpose": "Fills README.md and the NOTES.txt log from each vendor's PRICING.xlsx sheet."},
+            "allowlisted capitals": {**ONE, "design_line": "read, fill, check; a FAIL means revise, a PASS means send."},
+            "glossary of 25 items": {**ONE, "glossary": [{"term": f"term {i}", "meaning": "x", "not_this": [], "notes": ""} for i in range(25)]},
+            "acronym defined in the glossary": {**ONE, "purpose": "Compares three vendors for the CRM decision.",
+                                                 "glossary": [{"term": "CRM", "meaning": "Customer Relationship Management", "not_this": [], "notes": ""}]},
+        }
+        for name, data in good.items():
+            v = tmp / ("ok-" + re.sub(r"\W+", "-", name)); v.mkdir()
+            intake = write_intake(tmp, data, f"good-{v.name}.json")
+            code, out = run(["--answers", str(intake), "--dir", str(v), "--tools", str(tools), "--dry-run"])
+            case(f"accepted: {name}", code == 0, f"exit {code}: {out[-300:]}")
 
         # 20. missing inputs → exit 2
         code, out = run(["--answers", str(tmp / "nope.json"), "--dir", str(a), "--dry-run"])

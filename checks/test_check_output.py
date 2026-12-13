@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Acceptance test for skills/project-start/scripts/check_output.py (SPEC-project-scaffold §4.3, §5).
+"""Acceptance test for skills/project-start/scripts/check_output.py (SPEC-project-scaffold §4.3, §5, §10.4).
 
 Builds a throwaway run folder, checks one good output, then one mutation per rule. Prints one line
 per failed case, then `N/M cases passed`. Exit 0 only when every case passes. Needs python-docx for
@@ -18,7 +18,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 CHECK = REPO / "skills/project-start/scripts/check_output.py"
-VOICE = REPO / "skills/project-start/templates/VOICE.md"
+TEMPLATES = REPO / "skills/project-start/templates"
+VOICE = TEMPLATES / "VOICE.md"
 
 GOOD = """# Weekly report
 
@@ -58,6 +59,31 @@ SOURCES_MD = """# SOURCES
 | 1 | Vendor release note | Example Corp | 2026-12-01 | https://example.com/release |
 """
 
+
+def grow(term, meaning, not_this="", notes="", added="2026-12-05", source="intake"):
+    return f"| {term} | {meaning} | {not_this} | {notes} | {added} | {source} |"
+
+
+PROJECT_ROWS = [grow("FSM", "Field Service Management", "- a finite state machine"),
+                grow("SOW", "Statement of Work", "- planting seeds<br>- to introduce an item")]
+TERMS_HEAD = "| Term | Meaning | Not this | Notes | Added | Source |\n|---|---|---|---|---|---|\n"
+
+
+def project_glossary(rows=None):
+    rows = PROJECT_ROWS if rows is None else rows
+    return "# GLOSSARY — Weekly report\n\nPreamble.\n\n## Terms\n\n" + TERMS_HEAD + "".join(r + "\n" for r in rows)
+
+
+def run_glossary(rows=(), asked=()):
+    return ("# GLOSSARY — this run only\n\nPreamble.\n\n## Terms\n\n" + TERMS_HEAD + "".join(r + "\n" for r in rows)
+            + "\n## Asked, not agreed\n\n| Term | Where seen | Asked |\n|---|---|---|\n" + "".join(r + "\n" for r in asked))
+
+
+def decisions_md(rows=()):
+    return ("# DECISIONS — run\n\n| ID | Date | Decision | Why | Decided by |\n|---|---|---|---|---|\n"
+            + "".join(f"| {i} | 2026-12-06 | {d} | Asked in chat | {by} |\n" for i, d, by in rows))
+
+
 results = []
 
 
@@ -92,12 +118,30 @@ class Env:
         self.n = 0
 
     def make(self, body=None, spec=None, inputs=("team-notes.txt",), sources=SOURCES_MD, name="report-2026-12-05.md",
-             customer=False):
+             customer=False, glossary=None, run_rows=(), asked=(), decisions=(), ledger=True, state=None,
+             run_gloss=True, project_gloss=True, run_text=None, mode=False, run_name="2026-12-06-weekly",
+             siblings=None):
         self.n += 1
         d = self.root / f"case{self.n}"
-        run = d / "run"
+        run = d / run_name
         (run / "inputs").mkdir(parents=True)
         (run / "checks").mkdir()
+        if ledger:
+            (d / ".scaffold-ledger.json").write_text("{}\n")
+        if project_gloss:
+            (d / "GLOSSARY.md").write_text(glossary if glossary is not None else project_glossary())
+        if run_gloss:
+            (run / "GLOSSARY.md").write_text(run_text if run_text is not None else run_glossary(run_rows, asked))
+        (run / "DECISIONS.md").write_text(decisions_md(decisions))
+        if state is not None:
+            (run / "STATE.md").write_text(state)
+        if mode:
+            (run / "MODE").write_text("unattended\n")
+        for sname, (sdecisions, smode) in (siblings or {}).items():
+            (d / sname).mkdir()
+            (d / sname / "DECISIONS.md").write_text(decisions_md(sdecisions))
+            if smode:
+                (d / sname / "MODE").write_text("unattended\n")
         for f in inputs:
             (run / "inputs" / f).write_text("notes")
         (run / "inputs" / ".keep").write_text("")
@@ -218,6 +262,188 @@ def main():
         expect_fail(env, "placeholder left", "PLACEHOLDER", body=mutate("See the vendor note [1].", "None yet — fill this section."))
         expect_fail(env, "template syntax left", "PLACEHOLDER", body=mutate("See the vendor note [1].", "See {{name}} [1]."))
 
+        # glossary (§10.4): the templates the scaffold writes are valid, empty glossaries
+        sp, run, out = env.make(run_text=(TEMPLATES / "run-GLOSSARY.md.tmpl").read_text())
+        (run / "DECISIONS.md").write_text((TEMPLATES / "run-DECISIONS.md.tmpl").read_text())
+        code, text = run_check(sp, run, out)
+        case("run glossary and DECISIONS templates pass", code == 0, text[-500:])
+
+        # GLOSSARY-MISSING
+        expect_fail(env, "no project GLOSSARY.md", "GLOSSARY-MISSING", project_gloss=False)
+        expect_fail(env, "no run GLOSSARY.md", "GLOSSARY-MISSING", run_gloss=False)
+        expect_fail(env, "no .scaffold-ledger.json beside output-specs/", "GLOSSARY-MISSING", ledger=False)
+
+        # GLOSSARY-FORMAT, one case per §10.1 rule
+        G = lambda *rows: project_glossary(PROJECT_ROWS + list(rows))  # noqa: E731
+        fmt = {
+            "second ## heading": project_glossary() + "\n## More\n\nText.\n",
+            "prose under ## Terms": project_glossary().replace("## Terms\n\n", "## Terms\n\nSome words.\n\n"),
+            "wrong table header": project_glossary().replace("| Not this |", "| Avoid |"),
+            "row with too few cells": G("| KPI | Key Performance Indicator |"),
+            "acronym meaning with brackets": G(grow("KPI", "Key Performance Indicator (a measure)")),
+            "empty meaning": G(grow("KPI", "")),
+            "meaning over 200 characters": G(grow("site", "a" * 201)),
+            "notes over 200 characters": G(grow("site", "A work location", notes="a" * 201)),
+            "Not this not bulleted": G(grow("KPI", "Key Performance Indicator", "a sales target")),
+            "Not this over 5 items": G(grow("KPI", "Key Performance Indicator", "<br>".join(["- x"] * 6))),
+            "Not this item over 60 characters": G(grow("KPI", "Key Performance Indicator", "- " + "x" * 61)),
+            "HTML in a cell": G(grow("KPI", "Key <b>Performance</b> Indicator")),
+            "backtick in a cell": G(grow("KPI", "Key `Performance` Indicator")),
+            "@ in a cell": G(grow("KPI", "Key Performance Indicator", notes="ask @lead")),
+            "bad Added date": G(grow("KPI", "Key Performance Indicator", added="12/05/2026")),
+            "bad project Source": G(grow("KPI", "Key Performance Indicator", source="D1")),
+            "bad term": G(grow("K*PI", "Key Performance Indicator")),
+            "duplicate term, other case": G(grow("fsm", "Field Service Management")),
+            "term in acronym_allowlist": G(grow("TODO", "To do")),
+            "capitals in a Meaning that are not a term": G(grow("KPI", "Key Performance Indicator", notes="Set by the PMO")),
+        }
+        for label, gtext in fmt.items():
+            expect_fail(env, f"glossary {label}", "GLOSSARY-FORMAT", glossary=gtext)
+        expect_fail(env, "run glossary without Asked, not agreed", "GLOSSARY-FORMAT",
+                    run_text=run_glossary().split("\n## Asked")[0] + "\n")
+        expect_fail(env, "run row with an intake Source", "GLOSSARY-FORMAT",
+                    run_rows=[grow("KPI", "Key Performance Indicator", source="intake")])
+
+        # GLOSSARY-UNKNOWN (the token drops a plural or possessive suffix)
+        expect_fail(env, "acronym in neither glossary", "GLOSSARY-UNKNOWN", body=mutate("- Fix the two open bugs.", "- Ask the QA team to retest."))
+        expect_fail(env, "SOWs with no SOW row", "GLOSSARY-UNKNOWN", glossary=project_glossary(PROJECT_ROWS[:1]),
+                    body=mutate("- Fix the two open bugs.", "- Send both Statements of Work (SOWs)."))
+        expect_fail(env, "acronym in the H1 title", "GLOSSARY-UNKNOWN", body=mutate("# Weekly report", "# Weekly KPI report"))
+        expect_fail(env, "asked, not agreed is still unknown", "GLOSSARY-UNKNOWN",
+                    asked=["| KPI | team notes | 2026-12-06 |"],
+                    body=mutate("- Fix the two open bugs.", "- Report each Key Performance Indicator (KPI)."))
+        sp, run, out = env.make(body=mutate("- Fix the two open bugs.", "- Fix the two open bugs. Neither is a FAIL yet."))
+        code, text = run_check(sp, run, out)
+        case("allowlisted capitals (FAIL) are not acronyms", code == 0, text[-400:])
+        sp, run, out = env.make(body=mutate("- Fix the two open bugs.", "- Sign each Statement of Work (SOW). Both SOWs are late; the SOW's dates slip."))
+        code, text = run_check(sp, run, out)
+        case("SOWs and SOW's count as the glossary term SOW", code == 0, text[-400:])
+
+        # GLOSSARY-MISMATCH: every bracket on a glossary acronym is an exact definition
+        bad_brackets = {
+            "planting seeds (the SOW)": "- Plan the planting seeds (the SOW).",
+            "SOW (planting seeds)": "- Plan the SOW (planting seeds).",
+            "SOWs (Statements of Work)": "- Sign both SOWs (Statements of Work).",
+            "a later loose bracket": "- Sign the Statement of Work (SOW). Then file the SOW (signed copy).",
+            "wrong meaning before the bracket": "- Sign the Scope of Work (SOW).",
+        }
+        for label, line in bad_brackets.items():
+            expect_fail(env, label, "GLOSSARY-MISMATCH", body=mutate("- Fix the two open bugs.", line))
+        expect_fail(env, "a loose first definition also fails ACRONYM", "ACRONYM",
+                    body=mutate("- Fix the two open bugs.", "- Plan the planting seeds (the SOW)."))
+        sp, run, out = env.make(body=mutate("- Fix the two open bugs.", "- Sign the SOW (statement of  work). Then file the Statement of Work (SOW)."))
+        code, text = run_check(sp, run, out)
+        case("both exact forms pass, case and spaces ignored", code == 0, text[-400:])
+
+        # GLOSSARY-UNAGREED and GLOSSARY-CONFLICT
+        kpi_run = grow("KPI", "Key Performance Indicator", added="2026-12-06", source="D1")
+        kpi_body = mutate("- Fix the two open bugs.", "- Report each Key Performance Indicator (KPI).")
+        kpi_ok = [("D1", "Term KPI = Key Performance Indicator (this run)", "owner")]
+        sp, run, out = env.make(run_rows=[kpi_run], decisions=kpi_ok, body=kpi_body)
+        code, text = run_check(sp, run, out)
+        case("run row backed by an owner decision passes", code == 0, text[-400:])
+        expect_fail(env, "run row with no decision", "GLOSSARY-UNAGREED", run_rows=[kpi_run], body=kpi_body)
+        expect_fail(env, "decision not by the owner", "GLOSSARY-UNAGREED", run_rows=[kpi_run], body=kpi_body,
+                    decisions=[("D1", "Term KPI = Key Performance Indicator (this run)", "agent")])
+        expect_fail(env, "decision text differs from the row", "GLOSSARY-UNAGREED", run_rows=[kpi_run], body=kpi_body,
+                    decisions=[("D1", "Term KPI = Key Indicator (this run)", "owner")])
+        expect_fail(env, "run row with an all-runs decision", "GLOSSARY-UNAGREED", run_rows=[kpi_run], body=kpi_body,
+                    decisions=[("D1", "Term KPI = Key Performance Indicator (all runs)", "owner")])
+        expect_fail(env, "one decision backs two rows", "GLOSSARY-UNAGREED", body=kpi_body, decisions=kpi_ok,
+                    run_rows=[kpi_run, grow("site", "A work location", added="2026-12-06", source="D1")])
+        expect_fail(env, "a run row in an unattended run", "GLOSSARY-UNAGREED", run_rows=[kpi_run], body=kpi_body,
+                    decisions=kpi_ok, mode=True)
+        sp, run, out = env.make(run_rows=[kpi_run], body=kpi_body, decisions=kpi_ok,
+                                state="# STATE — run\nmode: unattended\n")
+        code, text = run_check(sp, run, out)
+        case("only the MODE file marks a run unattended, not a STATE.md line", code == 0, text[-400:])
+
+        # project rows kept for all runs: Source run <YYYY-MM-DD> D<n>, found by the run folder's date
+        all_ok = [("D1", "Term KPI = Key Performance Indicator (all runs)", "owner")]
+        proj_kpi = grow("KPI", "Key Performance Indicator", added="2026-12-06", source="run 2026-12-06 D1")
+        with_kpi = project_glossary(PROJECT_ROWS + [proj_kpi])
+        sp, run, out = env.make(glossary=with_kpi, body=kpi_body, decisions=all_ok)
+        code, text = run_check(sp, run, out)
+        case("project row kept for all runs in this run passes", code == 0, text[-400:])
+        expect_fail(env, "project row from this run with a this-run decision", "GLOSSARY-UNAGREED",
+                    glossary=with_kpi, body=kpi_body, decisions=kpi_ok)
+        expect_fail(env, "project row Source naming the run folder", "GLOSSARY-FORMAT", body=kpi_body, decisions=all_ok,
+                    glossary=project_glossary(PROJECT_ROWS + [proj_kpi.replace("run 2026-12-06 D1", "run 2026-12-06-weekly D1")]))
+        expect_fail(env, "project row Source with an impossible date", "GLOSSARY-FORMAT", body=kpi_body,
+                    glossary=project_glossary(PROJECT_ROWS + [proj_kpi.replace("run 2026-12-06 D1", "run 2026-13-06 D1")]))
+        expect_fail(env, "project row kept for all runs in an unattended run", "GLOSSARY-UNAGREED",
+                    glossary=with_kpi, body=kpi_body, decisions=all_ok, mode=True)
+        old_kpi = with_kpi.replace("run 2026-12-06 D1", "run 2026-11-28 D3")
+        old_ok = {"2026-11-28-weekly": ([("D3", "Term KPI = Key Performance Indicator (all runs)", "owner")], False)}
+        sp, run, out = env.make(glossary=old_kpi, body=kpi_body, siblings=old_ok)
+        code, text = run_check(sp, run, out)
+        case("project row backed by an earlier run folder passes", code == 0, text[-400:])
+        expect_fail(env, "earlier run folder without the decision", "GLOSSARY-UNAGREED", glossary=old_kpi, body=kpi_body,
+                    siblings={"2026-11-28-weekly": ([], False)})
+        expect_fail(env, "earlier run folder that is unattended", "GLOSSARY-UNAGREED", glossary=old_kpi, body=kpi_body,
+                    siblings={"2026-11-28-weekly": (old_ok["2026-11-28-weekly"][0], True)})
+        sp, run, out = env.make(glossary=old_kpi, body=kpi_body,
+                                siblings={"2026-11-28-a": ([], False), "2026-11-28-b": old_ok["2026-11-28-weekly"]})
+        code, text = run_check(sp, run, out)
+        case("two run folders of one date: the one holding the decision backs the row", code == 0, text[-400:])
+        expect_fail(env, "no run folder of that date, not committed", "GLOSSARY-UNAGREED", glossary=old_kpi, body=kpi_body)
+
+        # a row whose run folder is gone passes only when the same row is committed
+        sp, run, out = env.make(glossary=old_kpi, body=kpi_body)
+        proj = sp.parent.parent.parent
+        g = ["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        gitted = all(subprocess.run(c, capture_output=True).returncode == 0 for c in (
+            ["git", "-C", str(proj), "init", "-q"], g + ["add", "GLOSSARY.md"], g + ["commit", "-q", "-m", "glossary"]))
+        code, text = run_check(sp, run, out)
+        case("no run folder of that date, row committed → passes", gitted and code == 0, text[-400:])
+        (proj / "GLOSSARY.md").write_text(old_kpi.replace("| KPI | Key Performance Indicator |", "| KPI | Key Process Indicator |"))
+        code, text = run_check(sp, run, out)
+        case("committed row edited in place → FAIL GLOSSARY-UNAGREED", code == 1 and "GLOSSARY-UNAGREED" in rules(text), text[-400:])
+
+        # the Asked table holds at most 50 rows
+        expect_fail(env, "Asked, not agreed over 50 rows", "GLOSSARY-FORMAT",
+                    asked=[f"| T{chr(65 + i // 26)}{chr(65 + i % 26)} | team notes | 2026-12-06 |" for i in range(51)])
+        sp, run, out = env.make(asked=[f"| T{chr(65 + i // 26)}{chr(65 + i % 26)} | team notes | 2026-12-06 |" for i in range(50)])
+        code, text = run_check(sp, run, out)
+        case("Asked, not agreed with 50 rows passes", code == 0, text[-400:])
+
+        fsm_run = grow("FSM", "Field Safety Manager", added="2026-12-06", source="D1")
+        expect_fail(env, "run term also a project term, no override", "GLOSSARY-CONFLICT", run_rows=[fsm_run],
+                    decisions=[("D1", "Term FSM = Field Safety Manager (this run)", "owner")])
+        over = [("D1", "Term FSM = Field Safety Manager (this run, overrides project)", "owner")]
+        expect_fail(env, "an override: the project meaning no longer matches", "GLOSSARY-MISMATCH",
+                    run_rows=[fsm_run], decisions=over)
+        sp, run, out = env.make(run_rows=[fsm_run], decisions=over,
+                                body=good_body().replace("Field Service Management (FSM)", "Field Safety Manager (FSM)"))
+        code, text = run_check(sp, run, out)
+        case("an override with the run meaning passes", code == 0, text[-400:])
+
+        # check-file lines and --verify for the glossaries and decisions
+        sp, run, out = env.make()
+        run_check(sp, run, out, "--write-check")
+        cf = run / "checks/report.check.md"
+        ct = cf.read_text() if cf.exists() else ""
+        order = [l.split(":")[0] for l in ct.splitlines()[:9]]
+        case("check file has glossary, run-glossary, decisions and mode lines after voice",
+             order[order.index("voice"):order.index("voice") + 5] == ["voice", "glossary", "run-glossary", "decisions", "mode"]
+             if "voice" in order else False, str(order))
+        for label in ("project glossary", "run glossary", "decisions"):
+            sp2, run2, out2 = env.make()
+            run_check(sp2, run2, out2, "--write-check")
+            cf2 = run2 / "checks/report.check.md"
+            target = {"project glossary": sp2.parent.parent.parent / "GLOSSARY.md",
+                      "run glossary": run2 / "GLOSSARY.md", "decisions": run2 / "DECISIONS.md"}[label]
+            v0 = subprocess.run([sys.executable, "-E", "-P", str(CHECK), "--verify", str(cf2)], capture_output=True, text=True)
+            target.write_text(target.read_text().replace("Field Service Management", "Field Service Managers") + "\n")
+            v1 = subprocess.run([sys.executable, "-E", "-P", str(CHECK), "--verify", str(cf2)], capture_output=True, text=True)
+            case(f"editing the {label} makes --verify exit 1", v0.returncode == 0 and v1.returncode == 1, v0.stdout + v1.stdout)
+        sp2, run2, out2 = env.make()
+        run_check(sp2, run2, out2, "--write-check")
+        cf2 = run2 / "checks/report.check.md"
+        (run2 / "MODE").write_text("unattended\n")
+        v1 = subprocess.run([sys.executable, "-E", "-P", str(CHECK), "--verify", str(cf2)], capture_output=True, text=True)
+        case("a MODE file written after the check makes --verify exit 1", v1.returncode == 1, v1.stdout)
+
         # links (WARN)
         sp, run, out = env.make(body=mutate("See the vendor note [1].", "See the vendor note [1] at [example.com](https://example.com/release) and [click](javascript:alert)."))
         code, text = run_check(sp, run, out)
@@ -242,6 +468,16 @@ def main():
         sp, run, out = env.make()
         code, text = run_check(sp, run, out, voice=Path(td) / "no-such-VOICE.md")
         case("missing VOICE file → WARN, defaults used, still passes", code == 0 and "VOICE-MISSING" in rules(text, "WARN"), text[-400:])
+        todo = mutate("- Fix the two open bugs.", "- Fix the two open TODO bugs.")
+        sp, run, out = env.make(body=todo)
+        code, text = run_check(sp, run, out)
+        case("TODO is on the seeded allowlist", not {"ACRONYM", "GLOSSARY-UNKNOWN"} & rules(text), text[-400:])
+        shorter = Path(td) / "shorter-VOICE.md"
+        shorter.write_text(VOICE.read_text().replace('"WARN", "TODO"]', '"WARN"]'))
+        sp, run, out = env.make(body=todo)
+        code, text = run_check(sp, run, out, voice=shorter)
+        case("a shorter VOICE allowlist tightens: TODO → FAIL GLOSSARY-UNKNOWN",
+             code == 1 and "GLOSSARY-UNKNOWN" in rules(text) and "VOICE-LOOSENS" not in rules(text), text[-400:])
 
         # run layout and docx
         expect_fail(env, "run without SOURCES.md", "RUN-LAYOUT", sources=None)
@@ -295,6 +531,12 @@ def main():
         out.write_text(out.read_text() + "\nChanged.\n")
         p = subprocess.run([sys.executable, "-E", "-P", str(CHECK), "--verify", str(cf)], capture_output=True, text=True)
         case("--verify fails after the output changes", p.returncode == 1, p.stdout + p.stderr)
+        spaced = Env(Path(td) / "folder with space")
+        sp, run, out = spaced.make()
+        run_check(sp, run, out, "--write-check")
+        p = subprocess.run([sys.executable, "-E", "-P", str(CHECK), "--verify", str(run / "checks/report.check.md")],
+                           capture_output=True, text=True)
+        case("--verify passes when the project path holds a space", p.returncode == 0, p.stdout + p.stderr)
         sp, run, out = env.make(body=mutate("- Fix the two open bugs.", "- Leverage the form."))
         run_check(sp, run, out, "--write-check")
         cf = run / "checks/report.check.md"
