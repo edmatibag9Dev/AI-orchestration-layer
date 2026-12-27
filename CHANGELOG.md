@@ -4,6 +4,25 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2026-12-27] — morning-briefing rubric v5: R1 stops judging length
+
+The briefing spec moved to v3.6: word caps per part, and partial sentences allowed. R1's two-sentence
+limit could fail compliant pages, because each fragment can count as a sentence. Word counts are exactly
+computable, so the briefing repo now measures them in code before publishing.
+
+### Changed
+- **`rubrics/morning-briefing.md`** — `morning-briefing v5`. R1 keeps its required-parts test (at most
+  5 items; headline, summary, take, source link) and drops the sentence count.
+- **`checks/rubric-regression.sh`** — also removes one lead item's "Why it matters" take and asserts
+  that R1 fails; all three assertions must pass.
+- **`README.md`** — the rubric row said v2; it now says v5.
+
+### Verified
+- Regression on the 2026-12-27 edition: R1, R4 and R10 all fire, `VERDICT: FAIL`, exit 0.
+- That edition rewritten to the new word caps (scratch log): v5 `SCORE: 1.00  VERDICT: PASS`. v4 also
+  scored it 1.00 in one run, so this change removes a risk; it does not fix an observed failure on the
+  new format.
+
 ## [2026-12-13] — Scaffold v3: glossary change review
 
 The optional change review (`review_gate.py`, stage `change`, lenses abuse, coherence and

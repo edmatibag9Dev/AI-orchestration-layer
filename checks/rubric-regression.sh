@@ -24,9 +24,13 @@ trap 'rm -rf "$TMP"' EXIT
 # R4 violations: a literal unresolved placeholder AND an unsourced GA date.
 # R10 violation: a weekday that does not match its calendar date
 # (2026-09-24 was a Thursday) — scored mechanically since rubric v4.
+# R1 violation: the first lead item loses its "Why it matters" take.
 python3 - "$SRC" "$TMP/violation.html" <<'PY'
-import sys
+import re, sys
 src = open(sys.argv[1], errors="replace").read()
+src, n = re.subn(r'<p class="why[^"]*">.*?</p>', "", src, count=1, flags=re.S)
+if n != 1:
+    sys.exit("no 'Why it matters' take found to remove - the page structure changed")
 i = src.find("Executive Summary")
 inject = ('<p>OpenAI GPT-6 reaches general availability on August 12, 2026 '
           '(date unconfirmed) — source date?</p>'
@@ -34,7 +38,7 @@ inject = ('<p>OpenAI GPT-6 reaches general availability on August 12, 2026 '
 open(sys.argv[2], "w").write(src[:i] + inject + src[i:] if i >= 0 else inject + src)
 PY
 
-echo "regression: $DATE + injected R4 and R10 violations"
+echo "regression: $DATE + injected R1, R4 and R10 violations"
 OUT="$(python3 "$REPO_ROOT/checks/judge.py" --rubric "$REPO_ROOT/rubrics/morning-briefing.md" \
         --artifact "$TMP/violation.html" --judge-model "$MODEL" --log "$TMP/regression.jsonl" || true)"
 echo "$OUT"
@@ -49,6 +53,12 @@ elif ! echo "$OUT" | grep -q 'VERDICT: FAIL'; then
   RC=1
 else
   echo "PASS: R4 still fails a real violation, and the hard_fail rule fails the page"
+fi
+if echo "$OUT" | grep -q '^- R1 '; then
+  echo "PASS: R1 still fails a lead item with a missing part"
+else
+  echo "FAIL: R1 did not fire on a lead item with no 'Why it matters' take."
+  RC=1
 fi
 if echo "$OUT" | grep -q '^- R10 .*mechanical: .*states Friday, computed Thursday'; then
   echo "PASS: R10's mechanical check catches a weekday/date mismatch"

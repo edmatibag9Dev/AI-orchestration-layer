@@ -88,7 +88,7 @@ It exists because frontier-plan token caps are regularly hit on mechanical work,
 | `hooks/memory-first-gate.sh` | Tool-call hook that holds work in an owner-approved project until its memory scope is loaded, then has the session announce it (built, tested and installed); test: `checks/test_memory_gate.py`. |
 | `skills/project-start/` | project-start skill: the new-project scaffold (`scripts/scaffold.py`, `templates/`, `intake.md`), the three tools copied into each project (`check_output.py`, `render_docx.py`, `check_contracts.py`), and the manifest writer (`scripts/write_manifest.py`). Tests: `checks/test_project_start.py`, `test_scaffold.py`, `test_check_output.py`, `test_render_docx.py`, `test_check_contracts.py`. |
 | `samples/sample.requirements.json` | Scrubbed stage-3 input adapter. |
-| `rubrics/morning-briefing.md` | Briefing rubric (v2, 2026-07-31). Line IDs stable across versions. |
+| `rubrics/morning-briefing.md` | Briefing rubric (v5, 2026-12-27). Line IDs stable across versions. |
 | `samples/sample.swarm.json` | Reference manifest (committed sample; real manifests are gitignored). |
 | `scheduled-tasks/skills-inventory-review/SKILL.md` | Scrubbed backup of the Monthly Maintenance Review routine (release-note impact, skill audit, repo-standard sweep, prepared fixes). Reference copy — the runtime master lives under `~/.claude/scheduled-tasks/`. |
 | `maintenance/repo_sweep.py` | Phase C: finds every owner repo (local clone, or a staging clone for GitHub-only repos) and runs `repo-check.py` on each; writes a JSON summary. |

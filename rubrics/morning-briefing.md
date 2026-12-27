@@ -1,4 +1,4 @@
-rubric: morning-briefing v4
+rubric: morning-briefing v5
 hard_fail: R4
 mechanical: R10=weekday-date
 <!-- Judge-checkable from the rendered briefing HTML alone (no pipeline files).
@@ -46,11 +46,18 @@ mechanical: R10=weekday-date
            checked against the calendar and the code result replaces the
            model's. Disagreements are printed and logged as
            mechanical_overrides. R10's text is unchanged.
+     v5 (2026-12-27) — R1 no longer judges length (owner directive, briefing
+           spec v3.6). The spec now allows partial sentences and caps words per
+           part. A sentence count can fail compliant text, because each fragment
+           can count as a sentence, and it never saw the long takes. Length is
+           exactly computable, so the briefing repo's pipeline/check-length.py
+           measures it before publishing. R1's required-parts half is unchanged,
+           and checks/rubric-regression.sh now proves it still fires.
      R9 unchanged: its 07-22 catch (bare unlinked tickers in take bodies) was
      verified true and is the judge's best evidence of value to date.
 -->
 
-R1. Layer 1 (Executive Summary) has at most 5 items, and every item carries all required parts: a headline, a summary, a "Why it matters" take, and a source link. The summary paragraph is at most 2 sentences — count ONLY the item's summary paragraph; never count the "Why it matters" take, and never count a "Verification note" block (those are separate blocks with their own length allowance). Any fail must name the item number and the sentence count you counted.
+R1. Layer 1 (Executive Summary) has at most 5 items, and every item carries all required parts: a headline, a summary, a "Why it matters" take, and a source link. Do not judge length or count sentences: word limits are measured by code before publishing, and partial sentences are allowed. Any fail must name the item number and the missing part, or the item count.
 
 R2. Every "Why it matters" take speaks to the reader lens — investor (who wins/loses financially, which tickers move, sector signal) or builder/presales (usable in demos, MCP/automation work, or enterprise-AI customer conversations) — not generic news commentary.
 
