@@ -4,6 +4,13 @@ All notable changes to AI Orchestration Layer are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); dates are America/Los_Angeles.
 Gitignored data/output files are never committed.
 
+## [2027-01-01] — OpenRouter usage view: hold ended, built in Mission Control
+
+### Changed
+- **`BUILD-PLAN.md`** — the model-provider (OpenRouter) usage view leaves the "Held until the above is built"
+  row, and the matching risk now says what shipped (credit left and spend per API key, in
+  `Mission-Control-Dashboard`) and what is still open (no spend per model or per run).
+
 ## [2026-12-27] — morning-briefing rubric v5: R1 stops judging length
 
 The briefing spec moved to v3.6: word caps per part, and partial sentences allowed. R1's two-sentence
